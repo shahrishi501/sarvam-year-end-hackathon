@@ -1,0 +1,24 @@
+.list {
+  padding: 0;
+  background: white;
+  border: 1px solid #dde2eb;
+  border-radius: 1rem;
+}
+
+.list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1.25rem;
+  font-weight: 600;
+}
+
+.list li + li { border-top: 1px solid #edf0f5; }
+
+.list span {
+  font-size: 0.8rem;
+  color: #374ba4;
+  background: #eef1ff;
+  padding: 0.25rem 0.7rem;
+  border-radius: 1rem;
+}
