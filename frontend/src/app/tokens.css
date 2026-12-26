@@ -1,0 +1,13 @@
+:root {
+  --paper:#fafaf7;
+  --white:#fdfdff;
+  --ink:#10182d;
+  --blue:#2449dd;
+  --hover:#1534b5;
+  --mute:#586073;
+  --line:#d6dae3;
+  --error:#ab281e;
+  --shadow:0 16px 40px #18256415,0 2px 6px #1825640e;
+  --sans:"Helvetica Neue",Arial,sans-serif;
+  --quote:Georgia,serif;
+}

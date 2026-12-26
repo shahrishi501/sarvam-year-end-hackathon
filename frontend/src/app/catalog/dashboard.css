@@ -1,0 +1,294 @@
+.workspace main.dashboard {
+  max-width: none;
+  margin: 32px auto 88px;
+}
+.dashboard .dash-head,
+.dashboard .bar,
+.tabs,
+.tabs button,
+.decisions,
+.decisions button,
+.dashboard .link,
+.dashboard h2,
+.counter,
+.row,
+.finder,
+.sound {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.dashboard .dash-head,
+.dashboard .bar,
+.row,
+.sound {
+  justify-content: space-between;
+}
+.dashboard .dash-head {
+  border-top: 1px solid var(--line);
+  padding: 32px 0 40px;
+}
+.dashboard h1 {
+  margin: 0;
+  font-size: clamp(32px, 3.6vw, 52px);
+}
+.dashboard h2 {
+  font-size: 20px;
+  letter-spacing: -0.035em;
+  font-weight: 600;
+}
+.dashboard h3 {
+  font-size: clamp(30px, 3.2vw, 44px);
+  line-height: 1.08;
+  letter-spacing: -0.05em;
+  margin: 36px 0 12px;
+  text-wrap: balance;
+}
+.dashboard svg {
+  width: 19px;
+  height: 19px;
+  flex: none;
+}
+.dashboard h2 svg,
+.dashboard .link,
+.dashboard summary {
+  color: var(--blue);
+}
+.dashboard button:not(.btn):hover {
+  color: var(--blue);
+}
+.dashboard button:disabled {
+  cursor: not-allowed;
+}
+.dashboard .tabs {
+  background: var(--line);
+  padding: 4px;
+  border-radius: 12px;
+  gap: 0;
+}
+.dashboard .tabs button {
+  min-height: 42px;
+  padding: 0 18px;
+  font-weight: 600;
+  font-size: 15px;
+}
+.dashboard .tabs [aria-pressed="true"] {
+  background: var(--white);
+  border-radius: 9px;
+  color: var(--blue);
+  box-shadow: var(--shadow);
+}
+.desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(340px, 1fr);
+  gap: clamp(32px, 5vw, 80px);
+  align-items: start;
+}
+.paper {
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 28px;
+  min-width: 0;
+}
+.conversation .paper {
+  margin-top: 24px;
+  box-shadow: var(--shadow);
+  border-radius: 14px;
+}
+.dashboard .conversation select {
+  width: auto;
+  margin: 0;
+  padding: 8px 12px;
+  border-color: var(--line);
+}
+.conversation > p {
+  margin: 0;
+}
+.dashboard .composer textarea {
+  margin: 8px 0 16px;
+  padding: 8px 0;
+  border: 0;
+  font: 24px/1.35 var(--quote);
+  resize: vertical;
+  min-height: 80px;
+}
+.sound {
+  gap: 3px;
+  height: 72px;
+}
+.sound i {
+  flex: 1;
+  background: var(--blue);
+  height: 100%;
+  transition: transform 0.16s;
+  border-radius: 6px;
+}
+.dashboard .btn {
+  margin: 0;
+  min-height: 46px;
+  padding: 0 18px;
+  font-size: 15px;
+}
+.dashboard .composer .bar {
+  border-top: 1px dashed var(--line);
+  padding-top: 20px;
+}
+.dashboard .send,
+.counter button {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--paper);
+}
+.dashboard .send:disabled,
+.dashboard .counter button:disabled {
+  background: transparent;
+  opacity: 0.55;
+}
+.composer small,
+.review small,
+.totals > small,
+.dashboard .example {
+  margin-top: 16px;
+  font-size: 13px;
+}
+.example {
+  text-align: center;
+}
+.dashboard .product {
+  gap: 20px;
+  align-items: start;
+}
+.dashboard .product div:last-child {
+  text-align: right;
+}
+.dashboard .product strong {
+  font-size: 26px;
+}
+.decisions {
+  gap: 20px;
+  flex-wrap: wrap;
+}
+.decisions button {
+  min-height: 44px;
+}
+.dashboard details {
+  margin-top: 20px;
+}
+.dashboard summary {
+  cursor: pointer;
+}
+.dashboard .link {
+  font-weight: 600;
+  font-size: 14px;
+  min-height: 40px;
+}
+.side {
+  display: grid;
+  gap: 20px;
+}
+.figures {
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 28px 0 20px;
+  border-bottom: 1px dashed var(--line);
+}
+.figures strong {
+  font-size: 26px;
+  letter-spacing: -0.045em;
+}
+.dashboard .totals {
+  background: var(--blue);
+  color: var(--white);
+  border: none;
+}
+.dashboard .totals small {
+  color: inherit;
+}
+.empty {
+  padding: 32px 0 8px;
+  text-align: center;
+  color: var(--mute);
+  max-width: 240px;
+  margin: auto;
+}
+.empty svg {
+  width: 40px;
+  height: 40px;
+  stroke-width: 1.2;
+}
+.row {
+  padding: 20px 0;
+  border-bottom: 1px solid var(--line);
+}
+.row:last-child {
+  border: none;
+  padding-bottom: 0;
+}
+.row span {
+  font-size: 14px;
+  flex: none;
+}
+.dashboard .finder {
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.dashboard .finder input {
+  margin: 0;
+  padding: 12px 0;
+  border: none;
+}
+@media (max-width: 840px) {
+  .desk {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dashboard .dash-head {
+    align-items: start;
+    flex-direction: column;
+    gap: 20px;
+    padding: 24px 0;
+  }
+  .dashboard .tabs,
+  .tabs button {
+    width: 100%;
+    justify-content: center;
+  }
+  .paper {
+    padding: 20px;
+  }
+  .workspace main.dashboard {
+    margin-top: 0;
+  }
+  .dashboard .bar {
+    flex-wrap: wrap;
+  }
+  .dashboard h2 {
+    font-size: 18px;
+  }
+  .dashboard .conversation select {
+    padding: 6px;
+    max-width: 120px;
+  }
+  .dashboard .composer textarea {
+    font-size: 21px;
+  }
+  .decisions {
+    gap: 12px;
+  }
+  .sound {
+    gap: 1px;
+  }
+  .counter {
+    gap: 4px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sound i {
+    transition: none;
+  }
+}
