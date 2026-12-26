@@ -1,0 +1,68 @@
+--------------------------------------------------
+Generating structured data with SarvamProvider...
+API Response: Response {
+  status: 200,
+  statusText: 'OK',
+  headers: Headers {
+    date: 'Sat, 26 Dec 2026 04:55:43 GMT',
+    'content-type': 'application/json',
+    'content-length': '488',
+    connection: 'keep-alive',
+    'cache-control': 'no-store, no-cache, must-revalidate',
+    expires: '0',
+    'permissions-policy': 'geolocation=(), camera=(), microphone=(), payment=()',
+    pragma: 'no-cache',
+    'referrer-policy': 'strict-origin-when-cross-origin',
+    vary: 'Origin',
+    'x-model-x-request-id': '20261226_828a5e32-bd84-43eb-a929-7b426082c1b4',
+    'x-request-id': '20261226_828a5e32-bd84-43eb-a929-7b426082c1b4',
+    'strict-transport-security': 'max-age=31536000; includeSubDomains',
+    'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
+    'x-content-type-options': 'nosniff',
+    'x-frame-options': 'DENY'
+  },
+  body: ReadableStream { locked: false, state: 'readable', supportsBYOB: true },
+  bodyUsed: false,
+  ok: true,
+  redirected: false,
+  type: 'basic',
+  url: 'https://api.sarvam.ai/v2/chat/completions'
+}
+********************************************************
+Sarvam API Result: {
+  id: '20261226_828a5e32-bd84-43eb-a929-7b426082c1b4',
+  choices: [
+    {
+      index: 0,
+      message: [Object],
+      finish_reason: 'stop',
+      logprobs: null
+    }
+  ],
+  created: 1798260942,
+  model: 'sarvam-105b',
+  object: 'chat.completion',
+  usage: {
+    prompt_tokens: 83,
+    completion_tokens: 23,
+    total_tokens: 106,
+    prompt_tokens_details: { cached_tokens: 32 },
+    completion_tokens_details: { reasoning_tokens: 0 }
+  }
+}
+LLM Result: { name: 'maggi', price: null, stock: null, category: null }
+********************************************************
+Parsed Product: { name: 'maggi', price: null, stock: null, category: null }
+(node:19516) Warning: SECURITY WARNING: The SSL modes 'prefer', 'require', and 'verify-ca' are treated as aliases for 'verify-full'.
+In the next major version (pg-connection-string v3.0.0 and pg v9.0.0), these modes will adopt standard libpq semantics, which have weaker security guarantees.
+
+To prepare for this change:
+- If you want the current behavior, explicitly use 'sslmode=verify-full'
+- If you want libpq compatibility now, use 'uselibpqcompat=true&sslmode=require'
+
+See https://www.postgresql.org/docs/current/libpq-ssl.html for libpq SSL mode definitions.
+(Use `node --trace-warnings ...` to show where the warning was created)
+2026-12-26T04:55:43.604Z [info]: HTTP request {"service":"sarvam-backend","requestId":"2a0870df-0959-4e42-917c-5e42f4c61d69","method":"POST","path":"/api/v1/catalog/drafts","status":201,"durationMs":1403.336,"aborted":false}
+
+
+
