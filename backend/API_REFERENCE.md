@@ -1,10 +1,20 @@
-# API Reference
+# Backend API Reference
 
-## Authentication
+All examples use fictional data. Replace example IDs with actual IDs returned by the API.
 
-### POST /api/auth/sign-up/email
+- Auth base path: `/api/auth`. Application base path: `/api/v1`.
+- JSON requests: `Content-Type: application/json`. Browser requests: use `credentials: "include"` (or Axios `withCredentials: true`) and the configured frontend origin.
+- Protected application endpoints use the Better Auth session cookie set by login. No bearer token, user ID or business ID is required from the client. For Postman, retain the cookie from `Set-Cookie` in the cookie jar. Development header example: `Cookie: better-auth.session_token=<actual-cookie-value>`. Production HTTPS may use the secure cookie prefix; preserve the name and value issued by the server.
+- No path/query parameters are required unless listed. Use the frontend's actual configured origin in callback URLs.
+- Better Auth responses use their own format. Application responses normally use `{ success, message, data }`.
 
-Request (JSON, credentials: include):
+## 1. Authentication
+
+### Sign up
+
+`POST /api/auth/sign-up/email`
+
+**Request** — No existing session required; JSON.
 
 ```json
 {
@@ -14,55 +24,64 @@ Request (JSON, credentials: include):
 }
 ```
 
-Response — 200 OK:
+**Response — 200**
 
 ```json
 {
-  "token": "example-session-token",
+  "token": "demo-session-token",
   "user": {
-    "id": "user_example_001",
+    "id": "user_demo_001",
     "name": "Avery Morgan",
     "email": "avery@example.com",
-    "emailVerified": false,
     "image": null,
-    "createdAt": "2026-12-26T09:00:00.000Z",
-    "updatedAt": "2026-12-26T09:00:00.000Z"
+    "emailVerified": false,
+    "createdAt": "2026-01-01T09:00:00.000Z",
+    "updatedAt": "2026-01-01T09:00:00.000Z"
   }
 }
 ```
 
-### POST /api/auth/sign-in/email
+On success, the server sets the session cookie.
 
-Request (JSON, credentials: include):
+### Sign in
+
+`POST /api/auth/sign-in/email`
+
+**Request** — No existing session required; JSON.
 
 ```json
 {
   "email": "avery@example.com",
-  "password": "ExamplePassword123!"
+  "password": "ExamplePassword123!",
+  "rememberMe": true
 }
 ```
 
-Response — 200 OK:
+**Response — 200**
 
 ```json
 {
   "redirect": false,
-  "token": "example-session-token",
+  "token": "demo-session-token",
   "user": {
-    "id": "user_example_001",
+    "id": "user_demo_001",
     "name": "Avery Morgan",
     "email": "avery@example.com",
-    "emailVerified": false,
     "image": null,
-    "createdAt": "2026-12-26T09:00:00.000Z",
-    "updatedAt": "2026-12-26T09:00:00.000Z"
+    "emailVerified": false,
+    "createdAt": "2026-01-01T09:00:00.000Z",
+    "updatedAt": "2026-01-01T09:00:00.000Z"
   }
 }
 ```
 
-### POST /api/auth/sign-in/social
+On success, the server sets the session cookie.
 
-Request (JSON, credentials: include; replace callbackURL with an allowed frontend URL):
+### Google sign in
+
+`POST /api/auth/sign-in/social`
+
+**Request** — No existing session required; JSON.
 
 ```json
 {
@@ -71,60 +90,64 @@ Request (JSON, credentials: include; replace callbackURL with an allowed fronten
 }
 ```
 
-Response — 200 OK:
+**Response — 200**
 
 ```json
 {
-  "url": "https://accounts.google.com/o/oauth2/v2/auth?state=example-state",
+  "url": "https://accounts.google.com/o/oauth2/v2/auth?state=demo-state",
   "redirect": true
 }
 ```
 
-### GET /api/auth/get-session
+Navigate to the returned URL. Better Auth handles the Google callback and session cookie.
 
-Request: no body; credentials: include.
+### Get session
 
-Response — 200 OK:
+`GET /api/auth/get-session`
+
+**Request** — Session cookie if signed in.
+
+No body.
+
+**Response — 200**
 
 ```json
 {
   "session": {
-    "id": "session_example_001",
-    "userId": "user_example_001",
-    "token": "example-session-token",
-    "expiresAt": "2027-01-02T09:00:00.000Z",
-    "createdAt": "2026-12-26T09:00:00.000Z",
-    "updatedAt": "2026-12-26T09:00:00.000Z",
+    "id": "session_demo_001",
+    "userId": "user_demo_001",
+    "token": "demo-session-token",
+    "expiresAt": "2026-01-08T09:00:00.000Z",
+    "createdAt": "2026-01-01T09:00:00.000Z",
+    "updatedAt": "2026-01-01T09:00:00.000Z",
     "ipAddress": "192.0.2.10",
     "userAgent": "Example Browser"
   },
   "user": {
-    "id": "user_example_001",
+    "id": "user_demo_001",
     "name": "Avery Morgan",
     "email": "avery@example.com",
-    "emailVerified": false,
     "image": null,
-    "createdAt": "2026-12-26T09:00:00.000Z",
-    "updatedAt": "2026-12-26T09:00:00.000Z"
+    "emailVerified": false,
+    "createdAt": "2026-01-01T09:00:00.000Z",
+    "updatedAt": "2026-01-01T09:00:00.000Z"
   }
 }
 ```
 
-Response — 200 OK (no session):
+Returns JSON `null` without a valid session.
 
-```json
-null
-```
+### Sign out
 
-### POST /api/auth/sign-out
+`POST /api/auth/sign-out`
 
-Request (JSON, credentials: include):
+**Request** — Session cookie required; JSON.
 
 ```json
 {}
 ```
 
-Response — 200 OK:
+**Response — 200**
 
 ```json
 {
@@ -132,13 +155,19 @@ Response — 200 OK:
 }
 ```
 
-## User
+Clears the session cookie.
 
-### GET /api/v1/users/me
+## 2. User
 
-Request: no body; credentials: include.
+### Get current user
 
-Response — 200 OK (before onboarding):
+`GET /api/v1/users/me`
+
+**Request** — Session cookie required.
+
+No body.
+
+**Response — 200**
 
 ```json
 {
@@ -146,7 +175,7 @@ Response — 200 OK (before onboarding):
   "message": "User retrieved successfully",
   "data": {
     "user": {
-      "id": "user_example_001",
+      "id": "user_demo_001",
       "name": "Avery Morgan",
       "email": "avery@example.com",
       "image": null
@@ -158,112 +187,89 @@ Response — 200 OK (before onboarding):
 }
 ```
 
-Response — 200 OK (after onboarding):
+After onboarding, the response data becomes:
 
 ```json
 {
-  "success": true,
-  "message": "User retrieved successfully",
-  "data": {
-    "user": {
-      "id": "user_example_001",
-      "name": "Avery Morgan",
-      "email": "avery@example.com",
-      "image": null
-    },
-    "isOnboarded": true,
-    "business": {
-      "id": "11111111-1111-4111-8111-111111111111",
-      "name": "Harbor Market",
-      "categories": ["Grocery", "Dairy", "Snacks"]
-    },
-    "productCount": 0
-  }
+  "user": {
+    "id": "user_demo_001",
+    "name": "Avery Morgan",
+    "email": "avery@example.com",
+    "image": null
+  },
+  "isOnboarded": true,
+  "business": {
+    "id": "11111111-1111-4111-8111-111111111111",
+    "name": "Harbor Market",
+    "categories": [
+      "Dairy",
+      "Snacks"
+    ],
+    "categoryOptions": [
+      {
+        "id": "33333333-3333-4333-8333-333333333333",
+        "name": "Dairy"
+      },
+      {
+        "id": "66666666-6666-4666-8666-666666666666",
+        "name": "Snacks"
+      }
+    ]
+  },
+  "productCount": 1
 }
 ```
 
-Response — 401 Unauthorized:
+## 3. Onboarding
 
-```json
-{
-  "success": false,
-  "message": "Unauthorized"
-}
-```
+### Create business
 
-## Onboarding
+`POST /api/v1/onboard`
 
-### POST /api/v1/onboard
-
-Request (JSON, credentials: include):
+**Request** — Session cookie required; JSON.
 
 ```json
 {
   "name": "Harbor Market",
   "businessType": "RETAIL",
-  "description": "Grocery and household supplies",
+  "description": "Grocery store",
   "city": "Jaipur",
   "state": "Rajasthan",
   "pincode": "302001",
-  "categories": ["Grocery", "Dairy", "Snacks"],
+  "categories": [
+    "Dairy",
+    "Snacks"
+  ],
   "estimatedSkus": "101-500",
   "spokenLanguage": "hi-IN",
   "catalogLanguage": "en-IN"
 }
 ```
 
-Required: name, businessType, city, state, categories. Optional: description, pincode, estimatedSkus, spokenLanguage (default hi-IN), catalogLanguage (default en-IN).
-
-businessType: RETAIL | WHOLESALE | SERVICE | MANUFACTURING | OTHER.
-
-Response — 201 Created:
+**Response — 201**
 
 ```json
 {
   "success": true,
-  "message": "Business created successfully",
-  "data": {
-    "id": "11111111-1111-4111-8111-111111111111",
-    "ownerId": "user_example_001",
-    "name": "Harbor Market",
-    "businessType": "RETAIL",
-    "description": "Grocery and household supplies",
-    "city": "Jaipur",
-    "state": "Rajasthan",
-    "pincode": "302001",
-    "categories": ["Grocery", "Dairy", "Snacks"],
-    "estimatedSkus": "101-500",
-    "spokenLanguage": "hi-IN",
-    "catalogLanguage": "en-IN",
-    "createdAt": "2026-12-26T09:05:00.000Z",
-    "updatedAt": "2026-12-26T09:05:00.000Z"
-  }
+  "message": "Business created successfully"
 }
 ```
 
-Response — 409 Conflict:
+Required: `name`, `businessType`, `city`, `state`, `categories` (1–100 names). Other fields are optional; languages default to `hi-IN` and `en-IN`. `estimatedSkus` is a string. `businessType`: `RETAIL`, `WHOLESALE`, `SERVICE`, `MANUFACTURING`, `OTHER`. Duplicate onboarding: 409.
 
-```json
-{
-  "success": false,
-  "message": "Business already exists for this user",
-  "error": {
-    "code": "CONFLICT"
-  }
-}
-```
+**Current implementation:** the service creates the business but its return statement is commented out, so `data` is omitted. Call `/api/v1/users/me` or `/api/v1/business` after onboarding to retrieve it.
 
-## Business
+## 4. Business
 
-### GET /api/v1/business
+### Get business
 
-Request: no body; credentials: include.
+`GET /api/v1/business`
 
-```http
-GET /api/v1/business
-```
+**Request** — Session cookie required.
 
-Response — 200 OK:
+No body.
+
+**Response — 200**
 
 ```json
 {
@@ -271,53 +277,53 @@ Response — 200 OK:
   "message": "Business retrieved successfully",
   "data": {
     "id": "11111111-1111-4111-8111-111111111111",
-    "ownerId": "user_example_001",
+    "ownerId": "user_demo_001",
     "name": "Harbor Market",
     "businessType": "RETAIL",
-    "description": "Grocery and household supplies",
+    "description": "Grocery store",
     "city": "Jaipur",
     "state": "Rajasthan",
     "pincode": "302001",
-    "categories": ["Grocery", "Dairy", "Snacks"],
+    "categories": [
+      "Dairy",
+      "Snacks"
+    ],
     "estimatedSkus": "101-500",
     "spokenLanguage": "hi-IN",
     "catalogLanguage": "en-IN",
-    "createdAt": "2026-12-26T09:05:00.000Z",
-    "updatedAt": "2026-12-26T09:05:00.000Z"
+    "categoryOptions": [
+      {
+        "id": "33333333-3333-4333-8333-333333333333",
+        "name": "Dairy"
+      },
+      {
+        "id": "66666666-6666-4666-8666-666666666666",
+        "name": "Snacks"
+      }
+    ],
+    "createdAt": "2026-01-01T09:00:00.000Z",
+    "updatedAt": "2026-01-01T09:00:00.000Z"
   }
 }
 ```
 
-Response — 403 Forbidden (onboarding incomplete):
+### Update business
 
-```json
-{
-  "success": false,
-  "message": "Complete business onboarding first",
-  "error": {
-    "code": "FORBIDDEN"
-  }
-}
-```
+`PATCH /api/v1/business`
 
-### PATCH /api/v1/business
-
-Request (JSON, credentials: include):
-
-```http
-PATCH /api/v1/business
-```
+**Request** — Session cookie required; JSON.
 
 ```json
 {
   "name": "Harbor Supermarket",
-  "categories": ["Grocery", "Dairy", "Snacks", "Beverages"]
+  "categories": [
+    "Dairy",
+    "Snacks"
+  ]
 }
 ```
 
-Optional fields (send at least one): name, businessType, description, city, state, pincode, categories, estimatedSkus, spokenLanguage, catalogLanguage. Nullable fields: description, pincode, estimatedSkus. Protected fields: id, ownerId, createdAt, updatedAt.
-
-Response — 200 OK:
+**Response — 200**
 
 ```json
 {
@@ -325,72 +331,72 @@ Response — 200 OK:
   "message": "Business updated successfully",
   "data": {
     "id": "11111111-1111-4111-8111-111111111111",
-    "ownerId": "user_example_001",
+    "ownerId": "user_demo_001",
     "name": "Harbor Supermarket",
     "businessType": "RETAIL",
-    "description": "Grocery and household supplies",
+    "description": "Grocery store",
     "city": "Jaipur",
     "state": "Rajasthan",
     "pincode": "302001",
-    "categories": ["Grocery", "Dairy", "Snacks", "Beverages"],
+    "categories": [
+      "Dairy",
+      "Snacks"
+    ],
     "estimatedSkus": "101-500",
     "spokenLanguage": "hi-IN",
     "catalogLanguage": "en-IN",
-    "createdAt": "2026-12-26T09:05:00.000Z",
-    "updatedAt": "2026-12-26T09:10:00.000Z"
+    "categoryOptions": [
+      {
+        "id": "33333333-3333-4333-8333-333333333333",
+        "name": "Dairy"
+      },
+      {
+        "id": "66666666-6666-4666-8666-666666666666",
+        "name": "Snacks"
+      }
+    ],
+    "createdAt": "2026-01-01T09:00:00.000Z",
+    "updatedAt": "2026-01-01T09:05:00.000Z"
   }
 }
 ```
 
-Response — 403 Forbidden (onboarding incomplete):
+Send any one or more onboarding fields. `description`, `pincode`, `estimatedSkus` also accept `null`. `categories` replaces the existing list; referenced categories cannot be removed (409).
+
+### Rename category
+
+`PATCH /api/v1/business/categories/:categoryId`
+
+**Request** — Session cookie required; JSON; path param `categoryId` (UUID), e.g. `66666666-6666-4666-8666-666666666666`.
 
 ```json
 {
-  "success": false,
-  "message": "Complete business onboarding first",
-  "error": {
-    "code": "FORBIDDEN"
-  }
+  "name": "Snacks & Drinks"
 }
 ```
 
-### PATCH /api/v1/business/categories/:categoryId
-
-Request (JSON, credentials included)
-
-```json
-{ "name": "Beverages" }
-```
-
-Response — 200 OK
+**Response — 200**
 
 ```json
 {
   "success": true,
   "message": "Category renamed successfully",
-  "data": { "id": "33333333-3333-4333-8333-333333333333", "name": "Beverages" }
+  "data": {
+    "id": "66666666-6666-4666-8666-666666666666",
+    "name": "Snacks & Drinks"
+  }
 }
 ```
 
-Onboarding and business PATCH still accept category name arrays. Business responses and the business summary in GET /api/v1/users/me retain `categories: string[]` and add `categoryOptions: { id: string, name: string }[]`. Use these IDs for renames. Replacing the array adds and removes names. Removing a category used by any product or draft returns 409 and rolls back the whole request. A duplicate rename returns 409 and an unknown or unowned category returns 404.
+Use an ID from `categoryOptions`. Associated products and drafts retain their category IDs.
 
-## Catalog
+## 5. Catalog
 
-The previous category string is now `categoryId` and a nested `category` object with `id` and `name`. Both are nullable on drafts and required on approved products. Drafts no longer expose the older userId, version or expiresAt fields. Send only the transcript for creation and voice edits.
+### Create product draft
 
-| Route | Request | Success data |
-| --- | --- | --- |
-| GET /api/v1/catalog/drafts | No body | Pending drafts, newest first |
-| GET /api/v1/catalog/products | No body | Non-archived products, newest first |
-| PATCH /api/v1/catalog/drafts/:draftId | `{"transcript":"Change the price to 90"}` | draft, missingFields, canApprove, canVoiceUpdate, remainingRevisions |
-| POST /api/v1/catalog/drafts/approve/:draftId | No body | Approved product |
-| POST /api/v1/catalog/drafts/:draftId/discard | No body | Discarded draft |
+`POST /api/v1/catalog/drafts`
 
-The missing field label remains `category`. A 409 during extraction can indicate a changed draft or category list. Refresh before retrying. An invalid or incomplete category blocks approval with 422.
-
-### POST /api/v1/catalog/drafts
-
-Request (JSON, credentials: include):
+**Request** — Session cookie required; JSON.
 
 ```json
 {
@@ -398,7 +404,7 @@ Request (JSON, credentials: include):
 }
 ```
 
-Response — 201 Created (example AI extraction):
+**Response — 201**
 
 ```json
 {
@@ -407,41 +413,259 @@ Response — 201 Created (example AI extraction):
   "data": {
     "id": "22222222-2222-4222-8222-222222222222",
     "businessId": "11111111-1111-4111-8111-111111111111",
-    "categoryId": "44444444-4444-4444-8444-444444444444",
-    "category": { "id": "44444444-4444-4444-8444-444444444444", "name": "Dairy" },
     "name": "Whole Milk",
     "description": null,
     "imageUrl": null,
     "price": "45",
     "stock": 20,
+    "categoryId": "33333333-3333-4333-8333-333333333333",
+    "category": {
+      "id": "33333333-3333-4333-8333-333333333333",
+      "name": "Dairy"
+    },
     "status": "PENDING",
     "revisionCount": 0,
     "productId": null,
-    "createdAt": "2026-12-26T09:15:00.000Z",
-    "updatedAt": "2026-12-26T09:15:00.000Z"
+    "createdAt": "2026-01-01T09:00:00.000Z",
+    "updatedAt": "2026-01-01T09:00:00.000Z"
   }
 }
 ```
 
-Response — 403 Forbidden (onboarding incomplete):
+`name`, `price`, `stock`, `categoryId`, `category` may be null. Prisma decimal prices are JSON strings. The LLM output varies with the transcript and available categories.
+
+### List pending drafts
+
+`GET /api/v1/catalog/drafts`
+
+**Request** — Session cookie required.
+
+No body.
+
+**Response — 200**
 
 ```json
 {
-  "success": false,
-  "message": "Complete business onboarding first",
-  "error": {
-    "code": "FORBIDDEN"
+  "success": true,
+  "message": "Product drafts retrieved successfully",
+  "data": [
+    {
+      "id": "22222222-2222-4222-8222-222222222222",
+      "businessId": "11111111-1111-4111-8111-111111111111",
+      "name": "Whole Milk",
+      "description": null,
+      "imageUrl": null,
+      "price": "45",
+      "stock": 20,
+      "categoryId": "33333333-3333-4333-8333-333333333333",
+      "category": {
+        "id": "33333333-3333-4333-8333-333333333333",
+        "name": "Dairy"
+      },
+      "status": "PENDING",
+      "revisionCount": 0,
+      "productId": null,
+      "createdAt": "2026-01-01T09:00:00.000Z",
+      "updatedAt": "2026-01-01T09:00:00.000Z"
+    },
+    {
+      "id": "55555555-5555-4555-8555-555555555555",
+      "businessId": "11111111-1111-4111-8111-111111111111",
+      "name": "Milk Powder",
+      "description": null,
+      "imageUrl": null,
+      "price": null,
+      "stock": 10,
+      "categoryId": "33333333-3333-4333-8333-333333333333",
+      "category": {
+        "id": "33333333-3333-4333-8333-333333333333",
+        "name": "Dairy"
+      },
+      "status": "PENDING",
+      "revisionCount": 0,
+      "productId": null,
+      "createdAt": "2026-01-01T09:00:00.000Z",
+      "updatedAt": "2026-01-01T09:00:00.000Z"
+    }
+  ]
+}
+```
+
+Newest first; returns `data: []` if none.
+
+### Update product draft
+
+`PATCH /api/v1/catalog/drafts/:draftId`
+
+**Request** — Session cookie required; JSON; path param `draftId` (UUID), e.g. `22222222-2222-4222-8222-222222222222`.
+
+```json
+{
+  "transcript": "Change the price to 90 rupees and stock to 50"
+}
+```
+
+**Response — 200**
+
+```json
+{
+  "success": true,
+  "message": "Product draft updated successfully",
+  "data": {
+    "draft": {
+      "id": "22222222-2222-4222-8222-222222222222",
+      "businessId": "11111111-1111-4111-8111-111111111111",
+      "name": "Whole Milk",
+      "description": null,
+      "imageUrl": null,
+      "price": "90",
+      "stock": 50,
+      "categoryId": "33333333-3333-4333-8333-333333333333",
+      "category": {
+        "id": "33333333-3333-4333-8333-333333333333",
+        "name": "Dairy"
+      },
+      "status": "PENDING",
+      "revisionCount": 1,
+      "productId": null,
+      "createdAt": "2026-01-01T09:00:00.000Z",
+      "updatedAt": "2026-01-01T09:05:00.000Z"
+    },
+    "missingFields": [],
+    "canApprove": true,
+    "canVoiceUpdate": true,
+    "remainingRevisions": 2
   }
 }
 ```
 
-## Health
+Requires a pending draft. Default limit: three successful voice updates. `missingFields` may contain `name`, `price`, `stock`, `category`. Zero stock is valid.
 
-### GET /api/v1/health
+### Approve product draft
 
-Request: no body.
+`POST /api/v1/catalog/drafts/approve/:draftId`
 
-Response — 200 OK:
+**Request** — Session cookie required; path param `draftId` (UUID), e.g. `22222222-2222-4222-8222-222222222222`.
+
+No body.
+
+**Response — 200**
+
+```json
+{
+  "success": true,
+  "message": "Product draft approved successfully",
+  "data": {
+    "id": "44444444-4444-4444-8444-444444444444",
+    "businessId": "11111111-1111-4111-8111-111111111111",
+    "name": "Whole Milk",
+    "description": null,
+    "imageUrl": null,
+    "price": "90",
+    "unit": null,
+    "stock": 50,
+    "categoryId": "33333333-3333-4333-8333-333333333333",
+    "category": {
+      "id": "33333333-3333-4333-8333-333333333333",
+      "name": "Dairy"
+    },
+    "status": "ACTIVE",
+    "createdAt": "2026-01-01T09:00:00.000Z",
+    "updatedAt": "2026-01-01T09:00:00.000Z"
+  }
+}
+```
+
+Returns the created Product record. Incomplete draft: 422. Non-pending draft: 409.
+
+### Discard product draft
+
+`POST /api/v1/catalog/drafts/:draftId/discard`
+
+**Request** — Session cookie required; path param `draftId` (UUID), e.g. `55555555-5555-4555-8555-555555555555`.
+
+No body.
+
+**Response — 200**
+
+```json
+{
+  "success": true,
+  "message": "Product draft discarded successfully",
+  "data": {
+    "id": "55555555-5555-4555-8555-555555555555",
+    "businessId": "11111111-1111-4111-8111-111111111111",
+    "name": "Milk Powder",
+    "description": null,
+    "imageUrl": null,
+    "price": null,
+    "stock": 10,
+    "categoryId": "33333333-3333-4333-8333-333333333333",
+    "category": {
+      "id": "33333333-3333-4333-8333-333333333333",
+      "name": "Dairy"
+    },
+    "status": "DISCARDED",
+    "revisionCount": 0,
+    "productId": null,
+    "createdAt": "2026-01-01T09:00:00.000Z",
+    "updatedAt": "2026-01-01T09:05:00.000Z"
+  }
+}
+```
+
+Use a different pending draft if you already approved the first one.
+
+### List approved products
+
+`GET /api/v1/catalog/products`
+
+**Request** — Session cookie required.
+
+No body.
+
+**Response — 200**
+
+```json
+{
+  "success": true,
+  "message": "Products retrieved successfully",
+  "data": [
+    {
+      "id": "44444444-4444-4444-8444-444444444444",
+      "businessId": "11111111-1111-4111-8111-111111111111",
+      "name": "Whole Milk",
+      "description": null,
+      "imageUrl": null,
+      "price": "90",
+      "unit": null,
+      "stock": 50,
+      "categoryId": "33333333-3333-4333-8333-333333333333",
+      "category": {
+        "id": "33333333-3333-4333-8333-333333333333",
+        "name": "Dairy"
+      },
+      "status": "ACTIVE",
+      "createdAt": "2026-01-01T09:00:00.000Z",
+      "updatedAt": "2026-01-01T09:00:00.000Z"
+    }
+  ]
+}
+```
+
+Returns non-archived products (ACTIVE or INACTIVE), newest first; `data: []` if none.
+
+## 6. Health
+
+### Health check
+
+`GET /api/v1/health`
+
+**Request** — Public.
+
+No body.
+
+**Response — 200**
 
 ```json
 {
@@ -450,50 +674,62 @@ Response — 200 OK:
   "data": {
     "status": "healthy",
     "uptime": 120,
-    "timestamp": "2026-12-26T09:15:00.000Z"
+    "timestamp": "2026-01-01T09:00:00.000Z"
   }
 }
 ```
 
-## Common application-route error responses
+## 7. Common application errors
 
-Response — 400 Bad Request (example: empty transcript):
+| HTTP status | Meaning | Example response |
+| --- | --- | --- |
+| 400 | Invalid body or UUID | `{"success":false,"message":"Validation failed","error":{"code":"VALIDATION_ERROR","details":[{"path":"body.transcript","code":"too_small","message":"Too small: expected string to have >=1 characters"}]}}` |
+| 401 | No session | `{"success":false,"message":"Unauthorized"}` |
+| 403 | Onboarding incomplete | `{"success":false,"message":"Complete business onboarding first","error":{"code":"FORBIDDEN"}}` |
+| 404 | Draft/category not found or not owned | `{"success":false,"message":"Draft not found","error":{"code":"NOT_FOUND"}}` |
+| 409 | Duplicate business, revision limit, invalid draft state, referenced category, or concurrent modification | `{"success":false,"message":"Maximum draft revision count reached","error":{"code":"CONFLICT"}}` |
+| 422 | Incomplete product or invalid extraction | `{"success":false,"message":"Incomplete or invalid product details","error":{"code":"HTTP_ERROR"}}` |
+| 500 / 502 / 503 / 504 | Server, upstream LLM, availability or timeout failure | `{"success":false,"message":"Internal server error","error":{"code":"INTERNAL_SERVER_ERROR"}}` |
 
-```json
-{
-  "success": false,
-  "message": "Validation failed",
-  "error": {
-    "code": "VALIDATION_ERROR",
-    "details": [
-      {
-        "path": "body.transcript",
-        "code": "too_small",
-        "message": "Too small: expected string to have >=1 characters"
-      }
-    ]
-  }
-}
-```
+## 8. Other Better Auth endpoints
 
-Response — 401 Unauthorized:
+The installed Better Auth package also registers the following endpoints under `/api/auth`. These are separate from the catalog/business workflow. All POST bodies shown are JSON. Cookie column indicates whether an authenticated session is required (OAuth callback uses the flow's own state). Examples are abbreviated in this table where they reference the complete user or session object above.
 
-```json
-{
-  "success": false,
-  "message": "Unauthorized"
-}
-```
+| Name | Method and path | Cookie | Request example | Response example |
+| --- | --- | --- | --- | --- |
+| OAuth callback | GET / POST `/api/auth/callback/:id` | OAuth flow | Path ID `google`; GET query or POST body `{"code":"demo-code","state":"demo-state"}` | `302` redirect to configured callback; sets session cookie on successful sign-in |
+| Update profile | POST `/api/auth/update-user` | Yes | `{"name":"Avery Lane","image":"https://example.com/avatar.png"}` | 200 `{"status":true}` |
+| Change password | POST `/api/auth/change-password` | Yes | `{"currentPassword":"ExamplePassword123!","newPassword":"NewExamplePassword456!","revokeOtherSessions":false}` | 200 `{"token":null,"user":{...}}` (auth user above) |
+| Verify password | POST `/api/auth/verify-password` | Yes | `{"password":"ExamplePassword123!"}` | 200 `{"status":true}` |
+| List sessions | GET `/api/auth/list-sessions` | Yes | No body | 200 array of session objects shown above |
+| Revoke session | POST `/api/auth/revoke-session` | Yes | `{"token":"demo-other-session-token"}` | 200 `{"status":true}` |
+| Revoke all sessions | POST `/api/auth/revoke-sessions` | Yes | No body | 200 `{"status":true}` |
+| Revoke other sessions | POST `/api/auth/revoke-other-sessions` | Yes | No body | 200 `{"status":true}` |
+| Link Google account | POST `/api/auth/link-social` | Yes | `{"provider":"google","callbackURL":"http://localhost:5173/dashboard"}` | 200 `{"url":"https://accounts.google.com/o/oauth2/v2/auth?state=demo-state","redirect":true}` for a new link |
+| List linked accounts | GET `/api/auth/list-accounts` | Yes | No body | 200 `[{"id":"account_demo_001","accountId":"google_demo_id","providerId":"google","userId":"user_demo_001","scopes":["openid","email","profile"],"createdAt":"2026-01-01T09:00:00.000Z","updatedAt":"2026-01-01T09:00:00.000Z"}]` |
+| Unlink account | POST `/api/auth/unlink-account` | Yes | `{"accountId":"account_demo_001"}` | 200 `{"status":true}` (subject to account unlink restrictions) |
+| Get OAuth access token | POST `/api/auth/get-access-token` | Yes | `{"accountId":"account_demo_001"}` | 200 `{"accessToken":"demo-access-token","accessTokenExpiresAt":"2026-01-01T09:00:00.000Z","scopes":["openid"],"idToken":"demo-id-token"}` |
+| Refresh OAuth token | POST `/api/auth/refresh-token` | Yes | `{"accountId":"account_demo_001"}` | 200 `{"accessToken":"demo-access-token","refreshToken":"demo-refresh-token","accessTokenExpiresAt":"2026-01-01T09:00:00.000Z","scope":"openid","idToken":"demo-id-token","providerId":"google","accountId":"account_demo_001"}` (expiry/token fields can vary) |
+| OAuth account information | GET `/api/auth/account-info` | Yes | Query `?accountId=account_demo_001` | 200 `{"user":{"id":"google_demo_id","name":"Avery Morgan","email":"avery@example.com","emailVerified":true},"data":{},"account":{"id":"account_demo_001","providerId":"google","accountId":"google_demo_id"}}` (provider-dependent fields) |
+| Verify email | GET `/api/auth/verify-email` | No | Query `?token=demo-verification-token` | 200 `{"status":true,"user":null}` with a valid token; optional callback redirects |
+| Reset password with token | POST `/api/auth/reset-password` | No | `{"token":"demo-reset-token","newPassword":"NewExamplePassword456!"}` | 200 `{"status":true}` with a valid token |
+| Password reset callback | GET `/api/auth/reset-password/:token` | No | Path token `demo-reset-token`; query `?callbackURL=http%3A%2F%2Flocalhost%3A5173%2Freset-password` | 302 to callback with token or error |
+| Auth health | GET `/api/auth/ok` | No | No body | 200 `{"ok":true}` |
+| Auth error page | GET `/api/auth/error` | No | Query `?error=UNKNOWN` | HTML error page in development, redirect in production |
 
-Response — 500 Internal Server Error:
+### Registered but disabled or unavailable with current configuration
 
-```json
-{
-  "success": false,
-  "message": "Internal server error",
-  "error": {
-    "code": "INTERNAL_SERVER_ERROR"
-  }
-}
-```
+These routes should not be used for frontend features until configured. The example responses are errors.
+
+| Name | Method and path | Cookie | Request example | Response |
+| --- | --- | --- | --- | --- |
+| Request password reset | POST `/api/auth/request-password-reset` | No | `{"email":"avery@example.com","redirectTo":"http://localhost:5173/reset-password"}` | 400 `{"code":"RESET_PASSWORD_DISABLED","message":"Reset password isn't enabled"}` |
+| Send verification email | POST `/api/auth/send-verification-email` | No | `{"email":"avery@example.com"}` | 400, verification email delivery disabled |
+| Change email | POST `/api/auth/change-email` | Yes | `{"newEmail":"avery.new@example.com"}` | 400, email changes disabled |
+| Delete user | POST `/api/auth/delete-user` | Yes | `{"password":"ExamplePassword123!"}` | 404, user deletion disabled |
+| Delete user callback | GET `/api/auth/delete-user/callback` | Verification flow | Query `?token=demo-delete-token` | 404, user deletion disabled |
+| Update session | POST `/api/auth/update-session` | Yes | `{}` | 400 `{"message":"No fields to update"}` (no custom writable session fields) |
+| Refresh deferred session | POST `/api/auth/get-session` | Yes | No body | 405, deferred refresh is disabled |
+
+Email verification and password reset token routes require valid tokens, which the current email delivery configuration does not issue to users. OAuth provider token endpoints are not required for the current frontend workflow. Do not log or store actual session or OAuth tokens in browser storage.
 
