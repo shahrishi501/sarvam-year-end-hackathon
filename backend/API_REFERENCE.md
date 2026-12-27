@@ -255,12 +255,12 @@ Response — 409 Conflict:
 
 ## Business
 
-### GET /api/v1/businesses/:businessId
+### GET /api/v1/business
 
 Request: no body; credentials: include.
 
 ```http
-GET /api/v1/businesses/11111111-1111-4111-8111-111111111111
+GET /api/v1/business
 ```
 
 Response — 200 OK:
@@ -288,24 +288,24 @@ Response — 200 OK:
 }
 ```
 
-Response — 404 Not Found (nonexistent or not owned):
+Response — 403 Forbidden (onboarding incomplete):
 
 ```json
 {
   "success": false,
-  "message": "Business not found",
+  "message": "Complete business onboarding first",
   "error": {
-    "code": "NOT_FOUND"
+    "code": "FORBIDDEN"
   }
 }
 ```
 
-### PATCH /api/v1/businesses/:businessId
+### PATCH /api/v1/business
 
 Request (JSON, credentials: include):
 
 ```http
-PATCH /api/v1/businesses/11111111-1111-4111-8111-111111111111
+PATCH /api/v1/business
 ```
 
 ```json
@@ -342,19 +342,51 @@ Response — 200 OK:
 }
 ```
 
-Response — 404 Not Found (nonexistent or not owned):
+Response — 403 Forbidden (onboarding incomplete):
 
 ```json
 {
   "success": false,
-  "message": "Business not found",
+  "message": "Complete business onboarding first",
   "error": {
-    "code": "NOT_FOUND"
+    "code": "FORBIDDEN"
   }
 }
 ```
 
+### PATCH /api/v1/business/categories/:categoryId
+
+Request (JSON, credentials included)
+
+```json
+{ "name": "Beverages" }
+```
+
+Response — 200 OK
+
+```json
+{
+  "success": true,
+  "message": "Category renamed successfully",
+  "data": { "id": "33333333-3333-4333-8333-333333333333", "name": "Beverages" }
+}
+```
+
+Onboarding and business PATCH still accept category name arrays. Business responses and the business summary in GET /api/v1/users/me retain `categories: string[]` and add `categoryOptions: { id: string, name: string }[]`. Use these IDs for renames. Replacing the array adds and removes names. Removing a category used by any product or draft returns 409 and rolls back the whole request. A duplicate rename returns 409 and an unknown or unowned category returns 404.
+
 ## Catalog
+
+The previous category string is now `categoryId` and a nested `category` object with `id` and `name`. Both are nullable on drafts and required on approved products. Drafts no longer expose the older userId, version or expiresAt fields. Send only the transcript for creation and voice edits.
+
+| Route | Request | Success data |
+| --- | --- | --- |
+| GET /api/v1/catalog/drafts | No body | Pending drafts, newest first |
+| GET /api/v1/catalog/products | No body | Non-archived products, newest first |
+| PATCH /api/v1/catalog/drafts/:draftId | `{"transcript":"Change the price to 90"}` | draft, missingFields, canApprove, canVoiceUpdate, remainingRevisions |
+| POST /api/v1/catalog/drafts/approve/:draftId | No body | Approved product |
+| POST /api/v1/catalog/drafts/:draftId/discard | No body | Discarded draft |
+
+The missing field label remains `category`. A 409 during extraction can indicate a changed draft or category list. Refresh before retrying. An invalid or incomplete category blocks approval with 422.
 
 ### POST /api/v1/catalog/drafts
 
@@ -375,7 +407,8 @@ Response — 201 Created (example AI extraction):
   "data": {
     "id": "22222222-2222-4222-8222-222222222222",
     "businessId": "11111111-1111-4111-8111-111111111111",
-    "userId": "user_example_001",
+    "categoryId": "44444444-4444-4444-8444-444444444444",
+    "category": { "id": "44444444-4444-4444-8444-444444444444", "name": "Dairy" },
     "name": "Whole Milk",
     "description": null,
     "imageUrl": null,
@@ -383,9 +416,7 @@ Response — 201 Created (example AI extraction):
     "stock": 20,
     "status": "PENDING",
     "revisionCount": 0,
-    "version": 0,
     "productId": null,
-    "expiresAt": null,
     "createdAt": "2026-12-26T09:15:00.000Z",
     "updatedAt": "2026-12-26T09:15:00.000Z"
   }

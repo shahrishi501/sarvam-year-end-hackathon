@@ -6,7 +6,7 @@ import type { onboardValidation } from "./onboard.schema.js";
 import type { OnboardService } from "./onboard.service.js";
 
 export class OnboardController {
-  constructor(private readonly onboardService: OnboardService) {}
+  constructor(private readonly onboardService: OnboardService) { }
 
   createBusiness = async (
     req: Request,

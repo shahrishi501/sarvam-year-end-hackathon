@@ -1,23 +1,39 @@
 import createHttpError from "http-errors";
 import { prisma } from "../../config/prisma.config.js";
 import type { UpdateBusinessInput } from "./business.schema.js";
+import {
+  businessResponse,
+  categoryOptions,
+  categorySelect,
+  lockBusiness,
+} from "./categories.js";
 
 export class BusinessService {
-  async getOwnedBusiness(ownerId: string, businessId?: string) {
+  async getOwnedBusiness(ownerId: string) {
     const business = await prisma.business.findUnique({
-      where: {
-        ownerId,
-        ...(businessId !== undefined ? { id: businessId } : {}),
-      },
+      where: { ownerId },
+      include: { categories: categoryOptions },
     });
-
-    if (!business) {
-      if (businessId !== undefined)
-        throw createHttpError(404, "Business not found");
+    if (!business)
       throw createHttpError(403, "Complete business onboarding first");
-    }
+    return businessResponse(business);
+  }
 
-    return business;
+  async renameCategory(
+    ownerId: string,
+    businessId: string,
+    categoryId: string,
+    name: string,
+  ) {
+    return prisma.$transaction(async (tx) => {
+      if ((await lockBusiness(tx, businessId)) !== ownerId)
+        throw createHttpError(404, "Business not found");
+      return tx.category.update({
+        where: { id: categoryId, businessId },
+        data: { name },
+        select: categorySelect,
+      });
+    });
   }
 
   async updateBusiness(
@@ -25,21 +41,40 @@ export class BusinessService {
     businessId: string,
     input: UpdateBusinessInput,
   ) {
-    // Scope the write by ownership as well, even after the middleware lookup.
-    return prisma.business.update({
-      where: { id: businessId, ownerId },
-      data: {
-        name: input.name,
-        businessType: input.businessType,
-        description: input.description,
-        city: input.city,
-        state: input.state,
-        pincode: input.pincode,
-        categories: input.categories,
-        estimatedSkus: input.estimatedSkus,
-        spokenLanguage: input.spokenLanguage,
-        catalogLanguage: input.catalogLanguage,
-      },
+    const { categories, ...fields } = input;
+    return prisma.$transaction(async (tx) => {
+      if ((await lockBusiness(tx, businessId)) !== ownerId)
+        throw createHttpError(404, "Business not found");
+      if (categories) {
+        const current = await tx.category.findMany({
+          where: { businessId },
+          select: categorySelect,
+        });
+        const wanted = new Set(categories.map((name) => name.toLowerCase()));
+        const existing = new Set(current.map((c) => c.name.toLowerCase()));
+        const removed = current
+          .filter((c) => !wanted.has(c.name.toLowerCase()))
+          .map((c) => c.id);
+        if (removed.length) {
+          // Restrictive composite foreign keys reject referenced removals (409).
+          await tx.category.deleteMany({
+            where: { businessId, id: { in: removed } },
+          });
+        }
+        const additions = categories.filter(
+          (name) => !existing.has(name.toLowerCase()),
+        );
+        if (additions.length)
+          await tx.category.createMany({
+            data: additions.map((name) => ({ businessId, name })),
+          });
+      }
+      const business = await tx.business.update({
+        where: { id: businessId, ownerId },
+        data: fields,
+        include: { categories: categoryOptions },
+      });
+      return businessResponse(business);
     });
   }
 }

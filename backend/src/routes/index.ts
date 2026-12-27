@@ -5,12 +5,11 @@ import onboardRouter from "../features/onboard/onboard.routes.js";
 import userRouter from "../features/user/user.routes.js";
 import businessRouter from "../features/business/business.routes.js";
 
-
 const router = Router();
 router.use("/health", healthRouter);
 router.use("/catalog", catalogRouter);
 router.use("/onboard", onboardRouter);
 router.use("/users", userRouter);
-router.use("/businesses", businessRouter);
+router.use("/business", businessRouter);
 
 export default router;

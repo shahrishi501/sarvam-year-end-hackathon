@@ -93,22 +93,22 @@ The endpoint returns `201` with the created business, `401` for an unauthenticat
 
 ### User and business APIs
 
-These endpoints require a Better Auth session. The same routes are also available with `/api/v1` in place of `/api`; the existing `/api/v1/onboard` remains supported.
+These endpoints require a Better Auth session. Business ownership is resolved from the authenticated user ID; no business ID is required in the URL, query, or body.
 
 | Method and path | Description |
 | --- | --- |
-| `GET /api/users/me` | Returns `{ user, isOnboarded, business, productCount }`. `business` is `null` and `productCount` is `0` before onboarding. The count includes all persisted products, not drafts. |
-| `POST /api/onboarding` | Creates the user's one business via the existing onboarding handler. Duplicate creation returns `409`. |
-| `GET /api/businesses/:businessId` | Returns the owned business (UUID required). An inaccessible or nonexistent business returns `404`. |
-| `PATCH /api/businesses/:businessId` | Updates only supplied business fields. Unknown/protected fields and empty bodies return `400`. |
+| `GET /api/v1/users/me` | Returns `{ user, isOnboarded, business, productCount }`. `business` is `null` and `productCount` is `0` before onboarding. The count includes all persisted products, not drafts. |
+| `POST /api/v1/onboard` | Creates the user's one business via the existing onboarding handler. Duplicate creation returns `409`. |
+| `GET /api/v1/business` | Returns the authenticated user's business. Incomplete onboarding returns `403`. |
+| `PATCH /api/v1/business` | Updates only supplied fields of the authenticated user's business. Unknown/protected fields and empty bodies return `400`; incomplete onboarding returns `403`. |
 
 For example, PATCH with `{ "name": "New Store Name", "categories": ["Grocery", "Dairy"] }`. The other permitted fields are `businessType`, `description`, `city`, `state`, `pincode`, `estimatedSkus`, `spokenLanguage`, and `catalogLanguage`. Send `null` to clear `description`, `pincode`, or `estimatedSkus`; omitted fields are unchanged. Business IDs, ownership, and timestamps cannot be set by the client. The user context is obtained from one Prisma user lookup with a relational product count, not a separate onboarding status flag.
 
 ### Creating catalog drafts after onboarding
 
-`POST /api/v1/catalog/drafts` requires the Better Auth session cookie and a JSON body containing only `transcript`. Do not send `userId` or `businessId`. The authentication middleware resolves the user, and `requireBusiness` looks up the business by its unique `ownerId` and attaches it to the request. If no business exists, the endpoint returns `403` with an instruction to complete onboarding. The controller passes the verified business ID and user ID to the catalog service before creating a product draft. The frontend must send credentials for cross-origin browser requests.
+`POST /api/v1/catalog/drafts` requires the Better Auth session cookie and a JSON body containing only `transcript`. Do not send `userId` or `businessId`. The authentication middleware resolves the user, and `requireBusiness` looks up the business by its unique `ownerId` and attaches it to the request. If no business exists, the endpoint returns `403` with an instruction to complete onboarding. The controller passes the verified business ID to the catalog service before creating a product draft. The frontend must send credentials for cross-origin browser requests.
 
-The committed migration history predates the current `Business` model and the newer product relations. Before using onboarding against that database, create and review a migration with `npm run db:migrate -- --name add_business --create-only`. Existing product/draft business IDs must reference valid businesses, and existing draft product IDs must satisfy the new unique constraint; resolve any incompatible data deliberately before applying the migration. No database changes are performed by Prisma client generation.
+
 
 ## Commands
 
@@ -133,3 +133,12 @@ Before running the production build, configure the environment. After installing
 Add feature code under `src/features/<feature-name>/`. Instantiate the service and injected controller in the route file; access Prisma inside services. Use `asyncWrapper` for handlers, `sendSuccess` for application responses, and `http-errors` for expected errors. `validate({ body, params, query })` stores the parsed and transformed values in `res.locals.validated`. Use the exported `ValidatedLocals<typeof schemas>` type as the controller response's locals type; do not overwrite `req.query`.
 
 Authentication is email/password only. No OAuth, email verification workflow, worker queue, Sarvam business integration or frontend changes are included.
+
+
+## Category migration
+
+Back up the database and check migration history before deployment. The prerequisite migration 20261227080231 adds a required product category with no default and drops older fields. If it is pending on a populated database, review and backfill those fields separately before proceeding.
+
+Run the read-only prisma/category-preflight.sql on the legacy string schema. Review every reported row and correct its source category or business list explicitly. The normalization migration collapses whitespace and merges case variants within each business using the first spelling. Null draft categories remain null. No fuzzy matches are made.
+
+Schedule a maintenance window with the old application stopped. The migration holds exclusive locks on businesses, products and product_drafts while backfilling. After review, apply the pending migrations with npm run db:deploy and regenerate the client with npm run db:generate before running the new build. The migration aborts on blank category names or unmapped references and drops the legacy columns only after validation. If it fails, confirm rollback and resolve the failed Prisma migration entry before retrying. See API_REFERENCE.md for categoryOptions, the rename endpoint and catalog response changes.

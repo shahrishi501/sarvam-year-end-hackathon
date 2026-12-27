@@ -1,6 +1,13 @@
 import { z } from "zod";
 import { BusinessType } from "../../generated/prisma/enums.js";
 
+export const categoryNameSchema = z
+  .string()
+  .trim()
+  .overwrite((value) => value.replace(/\s+/gu, " "))
+  .min(1)
+  .max(100);
+
 const languageCode = z.string().trim().min(2).max(35);
 
 export const businessFieldsSchema = z.strictObject({
@@ -15,7 +22,7 @@ export const businessFieldsSchema = z.strictObject({
     .regex(/^\d{6}$/, "PIN code must contain 6 digits")
     .optional(),
   categories: z
-    .array(z.string().trim().min(1).max(100))
+    .array(categoryNameSchema)
     .min(1)
     .max(100)
     .transform((categories) => {

@@ -15,6 +15,7 @@ const schema = z.object({
   GOOGLE_CLIENT_ID: z.string().min(1),
   GOOGLE_CLIENT_SECRET: z.string().min(1),
   SARVAM_API_KEY: z.string().min(1),
+  MAX_REVISIONS: z.coerce.number().int().min(1).default(3),
   LOG_LEVEL: z.enum(["error", "warn", "info", "debug"]).default("info"),
 });
 

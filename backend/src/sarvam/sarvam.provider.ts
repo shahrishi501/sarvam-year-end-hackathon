@@ -1,49 +1,59 @@
+import createHttpError from "http-errors";
+import {
+  SarvamAIError,
+  SarvamAITimeoutError,
+  type SarvamAIClient,
+} from "sarvamai";
+import { logger } from "../utils/logger.js";
 import type { LLMProvider, StructuredInput } from "./llm.provider.js";
 
 export class SarvamProvider implements LLMProvider {
-  constructor(private readonly apiKey: string) {}
+  constructor(private readonly client: Pick<SarvamAIClient, "chat">) {}
 
-  async generateStructured(input: StructuredInput) {
-    console.log("--------------------------------------------------")
-    console.log("Generating structured data with SarvamProvider...");
-    const response = await fetch(
-      "https://api.sarvam.ai/v2/chat/completions",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "api-subscription-key": this.apiKey,
-        },
-        body: JSON.stringify({
-          model: "sarvam-105b",
-          messages: [
-            { role: "system", content: input.systemPrompt },
-            { role: "user", content: input.userPrompt },
-          ],
-          response_format: {
-            type: "json_schema",
-            json_schema: {
-              name: input.schemaName,
-              strict: true,
-              schema: input.schema,
-            },
+  async generateStructured(input: StructuredInput): Promise<unknown> {
+    let content: string | null | undefined;
+    try {
+      const response = await this.client.chat.completionsV2({
+        model: "sarvam-105b",
+        stream: false,
+        messages: [
+          { role: "system", content: input.systemPrompt },
+          { role: "user", content: input.userPrompt },
+        ],
+        response_format: {
+          type: "json_schema",
+          json_schema: {
+            name: input.schemaName,
+            strict: true,
+            schema: input.schema,
           },
-        }),
-      }
-    );
-    console.log("API Response:", response);
-    console.log(
-      "********************************************************"
-    )
-
-    if (!response.ok) {
-      throw new Error(`Sarvam API failed: ${response.status}`);
+        },
+      });
+      content = response.choices?.[0]?.message?.content;
+    } catch (error) {
+      const sdkError = error instanceof SarvamAIError ? error : undefined;
+      const status = sdkError?.statusCode;
+      const timeout = error instanceof SarvamAITimeoutError || status === 504;
+      logger.error("Sarvam structured request failed", {
+        schema: input.schemaName,
+        upstreamStatus: status,
+        upstreamRequestId: sdkError?.requestId,
+        timeout,
+      });
+      if (timeout) throw createHttpError(504, "Sarvam request timed out");
+      if (status === 429 || status === 503)
+        throw createHttpError(503, "Sarvam temporarily unavailable");
+      throw createHttpError(502, "Sarvam request failed");
     }
 
-    const result = await response.json();
-
-    console.log("Sarvam API Result:", result);
-
-    return JSON.parse(result.choices[0].message.content);
+    try {
+      if (!content?.trim()) throw new Error("Empty completion");
+      return JSON.parse(content) as unknown;
+    } catch {
+      logger.error("Invalid Sarvam JSON response", {
+        schema: input.schemaName,
+      });
+      throw createHttpError(502, "Invalid Sarvam response");
+    }
   }
 }

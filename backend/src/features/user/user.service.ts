@@ -1,3 +1,4 @@
+import { categoryOptions } from "../business/categories.js";
 import createHttpError from "http-errors";
 import { prisma } from "../../config/prisma.config.js";
 
@@ -10,11 +11,11 @@ export class UserService {
         name: true,
         email: true,
         image: true,
-        businesses: {
+        business: {
           select: {
             id: true,
             name: true,
-            categories: true,
+            categories: categoryOptions,
             _count: { select: { products: true } },
           },
         },
@@ -23,19 +24,20 @@ export class UserService {
 
     if (!result) throw createHttpError(404, "User not found");
 
-    const { businesses, ...user } = result;
+    const { business, ...user } = result;
 
     return {
       user,
-      isOnboarded: businesses !== null,
-      business: businesses
+      isOnboarded: business !== null,
+      business: business
         ? {
-            id: businesses.id,
-            name: businesses.name,
-            categories: businesses.categories,
+            id: business.id,
+            name: business.name,
+            categories: business.categories.map((c) => c.name),
+            categoryOptions: business.categories,
           }
         : null,
-      productCount: businesses?._count.products ?? 0,
+      productCount: business?._count.products ?? 0,
     };
   }
 }

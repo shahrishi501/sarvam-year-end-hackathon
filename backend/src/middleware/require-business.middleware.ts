@@ -8,17 +8,10 @@ export function createRequireBusiness(
   return async (req, _res, next) => {
     if (!req.user) throw createHttpError(401, "Unauthorized");
 
-    const businessId = req.params.businessId;
-    if (Array.isArray(businessId))
-      throw createHttpError(400, "Invalid business ID");
-
-    req.business = await businessService.getOwnedBusiness(
-      req.user.id,
-      businessId,
-    );
+    req.business = await businessService.getOwnedBusiness(req.user.id);
     next();
   };
 }
 
-// Existing catalog routes continue resolving a business from the session owner.
+// All business-scoped routes resolve ownership from the authenticated user.
 export const requireBusiness = createRequireBusiness(new BusinessService());

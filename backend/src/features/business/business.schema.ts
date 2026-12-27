@@ -1,9 +1,8 @@
 import { z } from "zod";
-import { businessFieldsSchema } from "../onboard/onboard.schema.js";
-
-export const businessParamsSchema = z.strictObject({
-  businessId: z.uuid(),
-});
+import {
+  businessFieldsSchema,
+  categoryNameSchema,
+} from "../onboard/onboard.schema.js";
 
 export const updateBusinessSchema = businessFieldsSchema
   .partial()
@@ -18,8 +17,11 @@ export const updateBusinessSchema = businessFieldsSchema
 
 export type UpdateBusinessInput = z.infer<typeof updateBusinessSchema>;
 
-export const getBusinessValidation = { params: businessParamsSchema };
 export const updateBusinessValidation = {
-  params: businessParamsSchema,
   body: updateBusinessSchema,
+};
+
+export const renameCategoryValidation = {
+  params: z.strictObject({ categoryId: z.uuid() }),
+  body: z.strictObject({ name: categoryNameSchema }),
 };
