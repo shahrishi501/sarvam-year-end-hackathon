@@ -23,18 +23,3 @@ export function spokenUnitPrice(text: string): Fields {
     return {};
   return { name, price: match[3], stock: Number(match[1]) };
 }
-
-export function fillMissing(
-  fields: Partial<Draft>,
-  extra: Fields,
-): Partial<Draft> {
-  return {
-    ...fields,
-    name: fields.name?.trim() || extra.name || null,
-    stock: fields.stock ?? extra.stock ?? null,
-    price:
-      fields.price == null || String(fields.price).trim() === ""
-        ? (extra.price ?? null)
-        : fields.price,
-  };
-}

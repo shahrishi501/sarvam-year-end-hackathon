@@ -3,31 +3,36 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Brand } from "./brand";
 import { SignOut } from "@/app/onboarding/sign-out";
-import { request, type Business, type Profile } from "@/services/business";
+import {
+  request,
+  dashboardData,
+  type DashboardData,
+  type Profile,
+} from "@/services/business";
 import { BusinessForm } from "@/app/onboard/business-form";
 import { Catalog } from "@/app/catalog/catalog";
 import "./workspace.css";
 
-export function Workspace({ page }: { page: "onboard" | "catalog" }) {
+export function Workspace({
+  page,
+}: {
+  page: "onboard" | "catalog" | "preview";
+}) {
   const router = useRouter();
-  const [view, setView] = useState<
-    "new" | { business: Business; productCount: number }
-  >();
+  const [view, setView] = useState<"new" | DashboardData>();
   const [error, setError] = useState("");
   useEffect(() => {
     let active = true;
     async function load() {
-      const { business, productCount } = await request<Profile>("/users/me");
+      const { business } = await request<Profile>("/users/me");
       if (!active) return;
       if (!business) {
-        if (page === "catalog") router.replace("/onboard");
+        if (page !== "onboard") router.replace("/onboard");
         else setView("new");
       } else if (page === "onboard") router.replace("/dashboard");
       else {
-        const data = await request<Business>(
-          "/businesses/" + encodeURIComponent(business.id),
-        );
-        if (active) setView({ business: data, productCount });
+        const data = await dashboardData();
+        if (active) setView(data);
       }
     }
     load().catch((err) => {
@@ -54,7 +59,11 @@ export function Workspace({ page }: { page: "onboard" | "catalog" }) {
         ) : view === "new" ? (
           <BusinessForm />
         ) : (
-          <Catalog key={view.business.id} {...view} />
+          <Catalog
+            key={view.business.id}
+            initial={view}
+            preview={page === "preview"}
+          />
         )}
       </main>
     </div>

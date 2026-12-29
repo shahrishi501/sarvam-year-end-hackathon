@@ -2,519 +2,493 @@ import { useState } from "react";
 import {
   AudioLines,
   Boxes,
+  BookOpen,
   House,
-  Plus,
-  Minus,
+  RefreshCw,
+  Settings2,
   Check,
   Pencil,
-  Search,
   Trash2,
 } from "lucide-react";
 import {
+  catalogApi,
+  dashboardData,
   languages,
-  request,
   type Business,
+  type DashboardData,
   type Draft,
-  type Product,
+  type Review,
 } from "@/services/business";
-import { fillMissing, spokenUnitPrice } from "./product-fields";
 import { VoiceInput } from "./voice-input";
+import { Inventory, Overview, ProductRow, money } from "./inventory";
+import { Settings } from "./settings";
+import { spokenUnitPrice } from "./product-fields";
 import "./dashboard.css";
 
+const tabs = [
+  ["Home", House],
+  ["Inventory", Boxes],
+  ["Catalog", BookOpen],
+  ["Business", Settings2],
+] as const;
+type Tab = (typeof tabs)[number][0];
 type Turn = { text: string; draft: Draft };
-const rupees = new Intl.NumberFormat("en-IN", {
-  style: "currency",
-  currency: "INR",
-  minimumFractionDigits: 0,
-});
-const money = (n: string | number) => rupees.format(Number(n));
 
-async function extract(
-  text: string,
-  editing: boolean,
-): Promise<Partial<Draft>> {
-  // Handle unambiguous replacement commands without asking a model to infer missing fields.
-  if (editing) {
-    const command = text.trim().replace(/[.!?।]+$/u, "");
-    const price = command.match(
-      /^(?:(?:change|set|update) (?:the )?)?(?:unit price|price|rate|daam|कीमत|दाम)\s*(?:to|is|ko|को|=|:)?\s*₹?\s*(\d{1,10}(?:\.\d{1,2})?)\s*(?:rupees?|rupaye|रुपये|रुपए|each)?\s*(?:kar do|karo|कर दो|करो)?$/iu,
-    );
-    if (price) return { price: price[1] };
-    const stock = command.match(
-      /^(?:(?:change|set|update) (?:the )?)?(?:stock|quantity|स्टॉक)\s*(?:to|is|ko|को|=|:)?\s*(\d{1,9})\s*(?:units?|pieces?|kar do|karo|कर दो|करो)?$/iu,
-    );
-    if (stock) return { stock: Number(stock[1]) };
-  }
-  const response = await fetch("/api/extract", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ transcript: text, editing }),
-  });
-  if (response.status === 401) window.location.replace("/auth");
-  if (!response.ok)
-    throw new Error("I couldn’t understand that. Please try again.");
-  return response.json();
-}
-
-function readInventory(key: string): Product[] {
-  try {
-    return JSON.parse(localStorage.getItem(key) || "[]");
-  } catch {
-    return [];
-  }
+function reviewDraft(draft: Draft): Review {
+  const missingFields = [];
+  if (!draft.name?.trim()) missingFields.push("name");
+  if (draft.price === null) missingFields.push("price");
+  if (draft.stock === null) missingFields.push("stock");
+  if (!draft.categoryId || draft.category?.id !== draft.categoryId)
+    missingFields.push("category");
+  const remainingRevisions = Math.max(0, 3 - draft.revisionCount);
+  return {
+    draft,
+    missingFields,
+    remainingRevisions,
+    canApprove: !missingFields.length,
+    canVoiceUpdate: remainingRevisions > 0,
+  };
 }
 
 export function Catalog({
-  business,
-  productCount,
+  initial,
+  preview,
 }: {
-  business: Business;
-  productCount: number;
+  initial: DashboardData;
+  preview: boolean;
 }) {
-  const key = "inventory:" + business.id;
-  const [items, setItems] = useState<Product[]>(() => readInventory(key));
-  const [inventory, setInventory] = useState(false);
-  const [query, setQuery] = useState("");
-  const [language, setLanguage] = useState(business.spokenLanguage);
+  const [{ business, drafts, products }, setData] = useState(initial);
+  const [tab, setTab] = useState<Tab>(preview ? "Catalog" : "Home");
+  const [selected, setSelected] = useState("");
+  const [rules, setRules] = useState<Record<string, Review>>({});
   const [turns, setTurns] = useState<Turn[]>([]);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [locked, setLocked] = useState(false);
-  const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
-  const [remote, setRemote] = useState(false);
-  const [serial, setSerial] = useState(0);
-  const draft = turns.at(-1)?.draft;
-  const filtered = items.filter((p) =>
-    p.name.toLowerCase().includes(query.trim().toLowerCase()),
-  );
-  const stock = items.reduce((sum, p) => sum + p.stock, 0);
-  const value = items.reduce((sum, p) => sum + Number(p.price) * p.stock, 0);
-  function save(next: Product[]) {
-    try {
-      localStorage.setItem(key, JSON.stringify(next));
-      setItems(next);
-      setError("");
-      return true;
-    } catch {
-      setError("Browser storage unavailable. Your changes were not saved.");
-      return false;
-    }
-  }
-  function fresh(message: string) {
+  const [notice, setNotice] = useState("");
+  const [language, setLanguage] = useState(business.spokenLanguage);
+  const draft = drafts.find((d) => d.id === selected);
+  const review = draft ? (rules[draft.id] ?? reviewDraft(draft)) : null;
+  const blocked = busy || locked;
+
+  function open(id = "", message = "") {
+    setTab("Home");
+    setSelected(id);
+    setEditing(false);
     setTurns([]);
     setNotice(message);
-    setEditing(false);
     setError("");
-    setRemote(false);
-    setSerial((n) => n + 1);
   }
-  async function send(text: string) {
-    if (busy || (draft && draft.revisionCount >= 3)) return;
-    setBusy(true);
+  async function run(action: () => Promise<void>) {
+    if (blocked) return;
     setError("");
     setNotice("");
+    setBusy(true);
     try {
-      let fields: Partial<Draft>;
-      if (!draft) {
-        try {
-          fields = await request<Draft>("/catalog/drafts", {
-            transcript: text,
-          });
-          setRemote(true);
-        } catch (err) {
-          if (
-            !(err instanceof Error) ||
-            err.message !== "Internal server error"
-          )
-            throw err;
-          fields = {};
-        }
-        const explicit = spokenUnitPrice(text);
-        fields = fillMissing(fields, explicit);
-        if (!fields.name || fields.price == null || fields.stock == null) {
-          // A successful draft response can still be incomplete. Keep its ID
-          // and existing fields, even if the second extractor is unavailable.
-          try {
-            fields = fillMissing(fields, await extract(text, false));
-          } catch {
-            if (
-              !fields.id &&
-              !fields.name &&
-              fields.price == null &&
-              fields.stock == null
-            )
-              throw new Error(
-                "Couldn't extract product details. Please try again.",
-              );
-          }
-        }
-      } else fields = await extract(text, true);
-      if (draft && !fields.name && fields.price == null && fields.stock == null)
-        throw new Error(
-          "I missed the product details. Try saying a name, price or quantity.",
-        );
-      const next: Draft = {
-        id: draft?.id || fields.id || crypto.randomUUID(),
-        name: fields.name ?? draft?.name ?? null,
-        price: fields.price ?? draft?.price ?? null,
-        stock: fields.stock ?? draft?.stock ?? null,
-        revisionCount: draft ? draft.revisionCount + 1 : 0,
-        version: fields.version ?? draft?.version ?? 0,
-      };
-      setTurns([...turns, { text, draft: next }]);
-      setEditing(false);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Please try again.");
+      await action();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Please try again.");
     } finally {
       setBusy(false);
     }
   }
-  function approve() {
-    if (!draft?.name || draft.price === null || draft.stock === null) return;
-    const item = {
-      id: draft.id,
-      name: draft.name,
-      price: draft.price,
-      stock: draft.stock,
-    };
-    if (save([item, ...items]))
-      fresh(item.name + " added to this browser’s inventory. What’s next?");
+  function send(text: string) {
+    if (draft && !review?.canVoiceUpdate) return;
+    return run(async () => {
+      const result = draft
+        ? await catalogApi.revise(draft.id, text)
+        : reviewDraft(await catalogApi.create(text));
+      const next = result.draft;
+      setData((data) => ({
+        ...data,
+        drafts: [next, ...data.drafts.filter((d) => d.id !== next.id)],
+      }));
+      setSelected(next.id);
+      setRules((prev) => ({ ...prev, [next.id]: result }));
+      setEditing(false);
+      setTurns((prev) => [...prev, { text, draft: next }]);
+    });
   }
-  function list(products: Product[], editable: boolean) {
-    return products.map((item) => (
-      <div key={item.id} className="row">
-        <div>
-          <strong>{item.name}</strong>
-          <small>{money(item.price)} per unit</small>
-        </div>
-        {!editable ? (
-          <span>{item.stock} in stock</span>
-        ) : (
-          <div className="counter">
-            <button
-              disabled={!item.stock}
-              aria-label={"Decrease " + item.name}
-              onClick={() => adjust(item, -1)}
-            >
-              <Minus />
-            </button>
-            <b>{item.stock}</b>
-            <button
-              aria-label={"Increase " + item.name}
-              onClick={() => adjust(item, 1)}
-            >
-              <Plus />
-            </button>
-          </div>
-        )}
-      </div>
-    ));
+  function finish(approve: boolean) {
+    if (!draft || (approve && !review?.canApprove)) return;
+    return run(async () => {
+      const product = approve ? await catalogApi.approve(draft.id) : null;
+      if (!approve) await catalogApi.discard(draft.id);
+      setData((data) => ({
+        ...data,
+        drafts: data.drafts.filter((d) => d.id !== draft.id),
+        products: product
+          ? [product, ...data.products.filter((p) => p.id !== product.id)]
+          : data.products,
+      }));
+      open(
+        "",
+        product
+          ? product.name + " added to inventory. What’s next?"
+          : "Draft discarded. What would you like to add?",
+      );
+    });
   }
-  function adjust(item: Product, delta: number) {
-    save(
-      items.map((p) =>
-        p.id === item.id ? { ...p, stock: Math.max(0, p.stock + delta) } : p,
-      ),
-    );
+  function updateBusiness(updated: Business) {
+    const labels = new Map(updated.categoryOptions.map((c) => [c.id, c]));
+    function relabel<T extends { categoryId: string | null }>(item: T) {
+      return item.categoryId
+        ? { ...item, category: labels.get(item.categoryId) ?? null }
+        : item;
+    }
+    setData((data) => ({
+      business: updated,
+      products: data.products.map(relabel),
+      drafts: data.drafts.map(relabel),
+    }));
+    setLanguage(updated.spokenLanguage);
   }
-  const snapshot = (
-    <section className="paper totals">
-      <h2>Stock overview</h2>
-      <div className="figures">
-        <div>
-          <strong>{items.length}</strong>
-          <small>Products</small>
-        </div>
-        <div>
-          <strong>{stock}</strong>
-          <small>Units</small>
-        </div>
-        <div>
-          <strong>{money(value)}</strong>
-          <small>Stock value</small>
-        </div>
-      </div>
-      <small>
-        Inventory is saved in this browser only.
-        {productCount > 0 && " Server products excluded: " + productCount + "."}
-      </small>
-    </section>
-  );
+  const refresh = () =>
+    run(async () => {
+      const data = await dashboardData();
+      setData(data);
+      setRules({});
+      setEditing(false);
+      setTurns([]);
+      if (!data.drafts.some((d) => d.id === selected)) setSelected("");
+    });
+  const last = turns.at(-1)?.text;
   return (
     <>
       <div className="dash-head">
         <h1>{business.name}</h1>
         <div className="tabs">
-          <button aria-pressed={!inventory} onClick={() => setInventory(false)}>
-            <House />
-            Home
-          </button>
-          <button
-            disabled={locked || busy}
-            aria-pressed={inventory}
-            onClick={() => setInventory(true)}
-          >
-            <Boxes />
-            Inventory
-          </button>
+          {tabs.map(([name, Icon]) => (
+            <button
+              key={name}
+              aria-pressed={tab === name}
+              disabled={blocked}
+              onClick={() => {
+                setTab(name);
+                setError("");
+              }}
+            >
+              <Icon />
+              {name}
+            </button>
+          ))}
         </div>
       </div>
-      {error && <p role="alert">{error}</p>}
-      <div className="desk">
-        {inventory ? (
-          <section className="paper">
-            <div className="bar">
-              <h2>Inventory</h2>
-              <button className="link" onClick={() => setInventory(false)}>
-                <Plus />
-                {draft ? "Review draft" : "Add product"}
-              </button>
-            </div>
-            <label className="finder">
-              <Search />
-              <input
-                type="search"
-                placeholder="Search inventory"
-                aria-label="Search inventory"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </label>
-            {list(filtered, true)}
-            {!filtered.length && (
-              <p>
-                {items.length
-                  ? "No matching products."
-                  : "Approve a product on Home to start tracking stock."}
-              </p>
-            )}
-          </section>
-        ) : (
-          <section className="conversation">
-            <div className="bar">
-              <h2>
-                <AudioLines />
-                Vyapaar Saathi
-              </h2>
-              <select
-                aria-label="Speaking language"
-                disabled={locked || busy}
-                value={language}
-                onChange={(e) => setLanguage(e.target.value)}
-              >
-                {Object.entries(languages).map(([code, label]) => (
-                  <option key={code} value={code}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            {!draft && (
-              <>
-                <h3>{notice || "What would you like to add?"}</h3>
-                <p>Tell me one product, its price and how many you have.</p>
-              </>
-            )}
-            {turns.length > 1 && (
-              <details>
-                <summary>Earlier messages ({turns.length - 1})</summary>
-                {turns.slice(0, -1).map(({ text, draft: d }) => (
-                  <p key={d.revisionCount}>
-                    {text}
-                    <br />
-                    {d.name} / {d.stock ?? "?"} units / ₹{d.price ?? "?"}
+      {error && (
+        <p className="problem" role="alert">
+          {error}{" "}
+          <button className="link" disabled={blocked} onClick={refresh}>
+            Reload saved data
+          </button>
+        </p>
+      )}
+      {tab === "Business" ? (
+        <Settings business={business} update={updateBusiness} />
+      ) : tab === "Catalog" ? (
+        <Inventory business={business} items={products} preview />
+      ) : (
+        <div className="desk">
+          {tab === "Inventory" ? (
+            <Inventory items={products} business={business} preview={false} />
+          ) : (
+            <section className="conversation">
+              <div className="bar">
+                <h2>
+                  <AudioLines />
+                  Vyapaar Saathi
+                </h2>
+                <select
+                  aria-label="Speaking language"
+                  disabled={blocked}
+                  value={language}
+                  onChange={(e) => setLanguage(e.target.value)}
+                >
+                  {Object.entries(languages).map(([code, label]) => (
+                    <option key={code} value={code}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {!draft && (
+                <>
+                  <h3>{notice || "What would you like to add?"}</h3>
+                  <p>
+                    Tell me the product, price per unit, stock and category.
                   </p>
-                ))}
-              </details>
-            )}
-            {draft && (
-              <div className="paper review" key={draft.revisionCount}>
-                <blockquote>“{turns.at(-1)?.text}”</blockquote>
-                <div className="product">
-                  <div>
-                    <strong>{draft.name || "Name missing"}</strong>
-                    <span>
-                      {draft.stock === null
-                        ? "Stock missing"
-                        : draft.stock + " in stock"}
-                    </span>
+                </>
+              )}
+              {turns.length > 1 && (
+                <details>
+                  <summary>Earlier messages ({turns.length - 1})</summary>
+                  {turns.slice(0, -1).map(({ text, draft: d }) => (
+                    <p key={d.revisionCount}>
+                      {text}
+                      <br />
+                      {d.name} / {d.stock ?? "?"} units / ₹{d.price ?? "?"}
+                    </p>
+                  ))}
+                </details>
+              )}
+              {draft && review && (
+                <div className="paper review">
+                  <div className="bar">
+                    <small>Pending review</small>
+                    <button
+                      className="link"
+                      disabled={blocked}
+                      onClick={() => open()}
+                    >
+                      Review later
+                    </button>
                   </div>
-                  <div>
-                    <strong>
-                      {draft.price === null
-                        ? "Price missing"
-                        : money(draft.price)}
-                    </strong>
-                    <span>per unit</span>
+                  {last && <blockquote>“{last}”</blockquote>}
+                  <div className="product">
+                    <div>
+                      <strong>{draft.name || "Name missing"}</strong>
+                      <span>{draft.category?.name ?? "Category missing"}</span>
+                      <span>
+                        {draft.stock === null
+                          ? "Stock missing"
+                          : draft.stock + " in stock"}
+                      </span>
+                    </div>
+                    <div>
+                      <strong>
+                        {draft.price === null
+                          ? "Price missing"
+                          : money(draft.price)}
+                      </strong>
+                      <span>per unit</span>
+                    </div>
                   </div>
+                  {draft.description && <p>{draft.description}</p>}
+                  <p>
+                    {!review.canVoiceUpdate
+                      ? "Update limit reached. Approve if complete, or discard and start fresh."
+                      : review.missingFields.length
+                        ? "Please provide the missing " +
+                          review.missingFields.join(", ") +
+                          "."
+                        : editing
+                          ? "What should I change?"
+                          : "Does this look right?"}
+                  </p>
+                  <small>{review.remainingRevisions} updates remaining</small>
+                  {!editing && (
+                    <div className="decisions">
+                      <button
+                        className="btn"
+                        disabled={busy || !review.canApprove}
+                        onClick={() => finish(true)}
+                      >
+                        <Check />
+                        Approve
+                      </button>
+                      {review.canVoiceUpdate && (
+                        <button
+                          disabled={busy}
+                          onClick={() => setEditing(true)}
+                        >
+                          <Pencil />
+                          Update
+                        </button>
+                      )}
+                      <button disabled={busy} onClick={() => finish(false)}>
+                        <Trash2 />
+                        Discard
+                      </button>
+                    </div>
+                  )}
+                  {editing && (
+                    <Correction
+                      draft={draft}
+                      business={business}
+                      text={last}
+                      blocked={blocked}
+                      send={send}
+                    />
+                  )}
                 </div>
-                <p>
-                  {editing
-                    ? "What should I change?"
-                    : draft.revisionCount >= 3
-                      ? "Three changes used. Approve, start fresh or try again later."
-                      : !draft.name ||
-                          draft.stock === null ||
-                          draft.price === null
-                        ? "Can you tell me the missing details?"
-                        : "Does this look right?"}
-                </p>
-                {editing && (
-                  <details className="manual">
-                    <summary>Edit fields directly</summary>
-                    <form
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        const fields = new FormData(event.currentTarget);
-                        const name = String(fields.get("name")).trim();
-                        if (!name || locked || busy) return;
-                        const stock = Number(fields.get("stock"));
-                        const price = String(fields.get("price"));
-                        setTurns([
-                          ...turns,
-                          {
-                            text: "Updated product details",
-                            draft: {
-                              ...draft,
-                              name,
-                              stock,
-                              price,
-                              revisionCount: draft.revisionCount + 1,
-                            },
-                          },
-                        ]);
-                        setError("");
+              )}
+              {(!draft || editing) && (
+                <div className="paper">
+                  <VoiceInput
+                    key={selected}
+                    language={language}
+                    editing={editing}
+                    busy={busy}
+                    send={send}
+                    onLock={setLocked}
+                  />
+                  {editing && (
+                    <button
+                      className="link"
+                      disabled={blocked}
+                      onClick={() => {
                         setEditing(false);
+                        setError("");
                       }}
                     >
-                      <label>
-                        Product name
-                        <input
-                          required
-                          name="name"
-                          maxLength={180}
-                          defaultValue={draft.name ?? ""}
-                        />
-                      </label>
-                      <div className="pair">
-                        <label>
-                          Price (₹)
-                          <input
-                            required
-                            name="price"
-                            type="number"
-                            min="0"
-                            max="9999999999.99"
-                            step="0.01"
-                            defaultValue={draft.price ?? ""}
-                          />
-                        </label>
-                        <label>
-                          Stock
-                          <input
-                            required
-                            name="stock"
-                            type="number"
-                            min="0"
-                            max="2147483647"
-                            defaultValue={draft.stock ?? ""}
-                          />
-                        </label>
-                      </div>
-                      <button className="link" disabled={busy || locked}>
-                        Review changes
-                      </button>
-                    </form>
-                  </details>
-                )}
-                {!editing && (
-                  <div className="decisions">
-                    <button
-                      className="btn"
-                      disabled={
-                        !draft.name ||
-                        draft.price === null ||
-                        draft.stock === null
-                      }
-                      onClick={approve}
-                    >
-                      <Check />
-                      Approve
+                      Cancel update
                     </button>
-                    {draft.revisionCount < 3 && (
-                      <button onClick={() => setEditing(true)}>
-                        <Pencil />
-                        Update
-                      </button>
-                    )}
-                    <button onClick={() => fresh("Let’s start fresh.")}>
-                      <Trash2 />
-                      {draft.revisionCount >= 3 ? "Start fresh" : "Discard"}
-                    </button>
-                  </div>
-                )}
-                <small>
-                  {remote ? "Server draft stays pending. " : ""}Changes apply in
-                  this browser only.
-                </small>
-              </div>
-            )}
-            {(!draft || editing) && (
-              <div className="paper">
-                <VoiceInput
-                  key={serial}
-                  language={language}
-                  editing={editing}
-                  busy={busy}
-                  send={send}
-                  onLock={setLocked}
-                />
-                {busy && <p role="status">I’m checking the details…</p>}
-                {editing && (
-                  <button
-                    className="link"
-                    disabled={busy || locked}
-                    onClick={() => setEditing(false)}
-                  >
-                    Cancel update
-                  </button>
-                )}
-              </div>
-            )}
-            {!draft && (
-              <p className="example">
-                Try saying “50 Bisleri cans at 90 rupees each.”
-              </p>
-            )}
-          </section>
-        )}
-        <div className="side">
-          {snapshot}
-          {!inventory && (
-            <section className="paper">
-              <div className="bar">
-                <h2>Recent products</h2>
-                <button
-                  className="link"
-                  disabled={busy || locked}
-                  onClick={() => setInventory(true)}
-                >
-                  View all
-                </button>
-              </div>
-              {items.length ? (
-                list(items.slice(0, 4), false)
-              ) : (
-                <div className="empty">
-                  <Boxes />
-                  <p>Your first approved product will appear here.</p>
+                  )}
                 </div>
+              )}
+              {busy && <p role="status">Checking with the server…</p>}
+              {!draft && (
+                <p className="example">
+                  Categories: {business.categories.join(", ")}
+                </p>
               )}
             </section>
           )}
+          <div className="side">
+            <Overview items={products} />
+            <section className="paper pending">
+              <div className="bar">
+                <h2>Pending drafts ({drafts.length})</h2>
+                <button
+                  aria-label="Refresh dashboard"
+                  className="link"
+                  disabled={blocked}
+                  onClick={refresh}
+                >
+                  <RefreshCw />
+                </button>
+              </div>
+              {!drafts.length && (
+                <small>Products awaiting review will appear here.</small>
+              )}
+              {drafts.map((d) => (
+                <button
+                  key={d.id}
+                  className="row"
+                  disabled={blocked}
+                  onClick={() => open(d.id)}
+                >
+                  <div>
+                    <strong>{d.name || "Unnamed product"}</strong>
+                    <small>
+                      {d.category?.name || "No category"} / {d.stock ?? "?"}{" "}
+                      units
+                    </small>
+                  </div>
+                  <span>{d.price === null ? "Review" : money(d.price)}</span>
+                </button>
+              ))}
+            </section>
+            {tab === "Home" && (
+              <section className="paper">
+                <div className="bar">
+                  <h2>Recent products</h2>
+                  <button
+                    className="link"
+                    disabled={blocked}
+                    onClick={() => setTab("Inventory")}
+                  >
+                    View all
+                  </button>
+                </div>
+                {products.length ? (
+                  products
+                    .slice(0, 4)
+                    .map((item) => <ProductRow item={item} key={item.id} />)
+                ) : (
+                  <small>Approve a draft to add it to inventory.</small>
+                )}
+              </section>
+            )}
+          </div>
         </div>
-      </div>
+      )}
     </>
+  );
+}
+
+function Correction({
+  draft,
+  business,
+  text,
+  blocked,
+  send,
+}: {
+  draft: Draft;
+  business: Business;
+  text?: string;
+  blocked: boolean;
+  send: (text: string) => void;
+}) {
+  const suggestion = spokenUnitPrice(text || "");
+  return (
+    <details className="manual">
+      <summary>Edit fields directly</summary>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          const form = new FormData(e.currentTarget);
+          const changes = [];
+          for (const field of ["name", "price", "stock", "category"] as const) {
+            const value = String(form.get(field)).trim();
+            const before =
+              field === "category" ? draft.category?.name : draft[field];
+            if (value && value !== String(before ?? ""))
+              changes.push(field + " to " + value);
+          }
+          if (changes.length && !blocked)
+            send("Change " + changes.join(" and "));
+        }}
+      >
+        <label>
+          Product name
+          <input
+            name="name"
+            defaultValue={draft.name ?? suggestion.name ?? ""}
+            maxLength={180}
+          />
+        </label>
+        <div className="pair">
+          <label>
+            Price (₹)
+            <input
+              name="price"
+              type="number"
+              min="0"
+              max="9999999999.99"
+              step="0.01"
+              defaultValue={draft.price ?? suggestion.price ?? ""}
+            />
+          </label>
+          <label>
+            Stock
+            <input
+              name="stock"
+              type="number"
+              min="0"
+              max="2147483647"
+              defaultValue={draft.stock ?? suggestion.stock ?? ""}
+            />
+          </label>
+        </div>
+        <label>
+          Category
+          <select name="category" defaultValue={draft.category?.name ?? ""}>
+            <option value="">Choose category</option>
+            {business.categoryOptions.map((c) => (
+              <option key={c.id}>{c.name}</option>
+            ))}
+          </select>
+        </label>
+        <small>
+          Edits are sent as a correction and use one update. Check the returned
+          details.
+        </small>
+        <button className="link" disabled={blocked}>
+          Review changes
+        </button>
+      </form>
+    </details>
   );
 }

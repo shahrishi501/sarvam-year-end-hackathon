@@ -10,7 +10,6 @@
 .decisions button,
 .dashboard .link,
 .dashboard h2,
-.counter,
 .row,
 .finder,
 .sound {
@@ -134,8 +133,7 @@
   border-top: 1px dashed var(--line);
   padding-top: 20px;
 }
-.dashboard .send,
-.counter button {
+.dashboard .send {
   display: grid;
   place-items: center;
   width: 42px;
@@ -143,8 +141,7 @@
   border-radius: 50%;
   background: var(--paper);
 }
-.dashboard .send:disabled,
-.dashboard .counter button:disabled {
+.dashboard .send:disabled {
   background: transparent;
   opacity: 0.55;
 }
@@ -283,12 +280,117 @@
   .sound {
     gap: 1px;
   }
-  .counter {
-    gap: 4px;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .sound i {
     transition: none;
+  }
+}
+
+.dashboard .dash-head {
+  flex-wrap: wrap;
+}
+.dashboard .tabs {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.dashboard .pending .row {
+  width: 100%;
+  text-align: left;
+}
+.dashboard .pending .row:hover {
+  color: var(--blue);
+}
+.dashboard .decisions {
+  margin-top: 16px;
+}
+.filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 20px 0;
+}
+.dashboard .filters select {
+  width: auto;
+  max-width: 100%;
+  padding: 10px;
+  margin: 0;
+  font-size: 14px;
+  border-color: var(--line);
+}
+.filters .finder {
+  flex: 1 1 170px;
+  margin: 0;
+}
+.cards {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+}
+.cards article {
+  break-inside: avoid;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+.cards article h3 {
+  font-size: 26px;
+  margin: 10px 0 20px;
+}
+.cards article .bar {
+  margin-top: auto;
+  padding-top: 20px;
+  border-top: 1px dashed var(--line);
+}
+.dashboard .paper form.bar {
+  flex-wrap: nowrap;
+}
+.dashboard .paper form.bar input {
+  min-width: 0;
+}
+.dashboard .problem {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+@media (max-width: 840px) {
+  .dashboard .tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .dashboard .tabs button {
+    padding: 0 8px;
+    font-size: 14px;
+  }
+}
+@media print {
+  .workspace header,
+  .dashboard .tabs,
+  .showcase .link,
+  .showcase .filters,
+  .dashboard .problem {
+    display: none;
+  }
+  .workspace main.dashboard,
+  .dashboard .dash-head {
+    margin: 0;
+    border: 0;
+  }
+  .cards {
+    display: block;
+  }
+  .cards article {
+    margin-bottom: 16px;
+  }
+}
+
+.dashboard .problem {
+  color: var(--error);
+}
+@media print {
+  .dashboard .problem {
+    display: none;
   }
 }
