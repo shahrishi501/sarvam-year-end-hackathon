@@ -89,7 +89,7 @@ function draftUpdateResult(draft: DraftWithCategory) {
 }
 
 export class CatalogService {
-  constructor(private readonly llm: LLMProvider) {}
+  constructor(private readonly llm: LLMProvider) { }
 
   async createDraft(transcript: string, businessId: string) {
     const categories = await this.getBusinessCategories(businessId);
@@ -312,6 +312,24 @@ export class CatalogService {
     });
   }
 
+  async deleteProduct(productId: string, businessId: string) {
+    const [deleted] = await prisma.product.updateManyAndReturn({
+      where: {
+        id: productId,
+        businessId,
+        status: { not: "ARCHIVED" },
+      },
+      data: {
+        status: "ARCHIVED",
+      },
+    });
+
+    if (!deleted) {
+      throw createHttpError(404, "Product not found or already archived");
+    }
+
+    return deleted;
+  }
   private async getPendingDraft(draftId: string, businessId: string) {
     const draft = await prisma.productDraft.findUnique({
       where: { id: draftId, businessId },

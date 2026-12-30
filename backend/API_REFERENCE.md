@@ -733,3 +733,72 @@ These routes should not be used for frontend features until configured. The exam
 
 Email verification and password reset token routes require valid tokens, which the current email delivery configuration does not issue to users. OAuth provider token endpoints are not required for the current frontend workflow. Do not log or store actual session or OAuth tokens in browser storage.
 
+## 9. Money management
+
+Use the **`/api/v1/transactions`** prefix for every path below. Include the session cookie and use JSON for request bodies. The server resolves the business. Replace each path parameter with the returned UUID.
+
+| Action | Method and path | Request example | Successful response in `data` |
+| --- | --- | --- | --- |
+| Extract drafts | POST `/drafts` | `{"transcript":"Received 900 for sales and paid 500 for diesel today"}` | 201 array of two draft reviews |
+| Pending drafts | GET `/drafts` | No body | 200 array of draft reviews |
+| Voice edit | POST `/drafts/:draftId/update` | `{"transcript":"Change diesel to 550 rupees","version":0}` | 200 updated draft review |
+| Manual draft edit | PATCH `/drafts/:draftId` | `{"amount":550,"version":0}` | 200 updated draft review |
+| Approve | POST `/drafts/:draftId/approve` | `{"version":1}` | 200 confirmed transaction |
+| Discard | POST `/drafts/:draftId/discard` | `{"version":0}` | 200 draft with `status: "DISCARDED"` |
+| Confirmed entries | GET `/` | `?from=2026-12-01&to=2026-12-31&type=EXPENSE&category=Fuel` | 200 array of confirmed transactions |
+| Correct entry | PATCH `/:transactionId` | `{"amount":560.25,"version":0}` | 200 corrected transaction |
+| Cash flow | GET `/summary` | `?from=2026-12-01&to=2026-12-31` | 200 totals for confirmed records |
+
+Send the latest `version` on both PATCH routes. It is optional on voice edits, approval and discard. Refresh after a 409. Only successful voice edits count toward the three-edit limit. Manual draft edits remain available while pending.
+
+Both PATCH routes accept any subset of `name`, `type`, `amount`, `category`, `description` and `transactionDate`. Only `description` can be cleared with `null`. Send amounts as positive INR numbers with up to two decimal places. Responses use decimal strings.
+
+Both confirmed lists and summaries support optional inclusive `from` and `to` dates (YYYY-MM-DD), `type` (INCOME or EXPENSE), and `category`. Supported categories are Sales, Services, Fuel, Labour, Raw Materials, Inventory, Rent, Utilities, Transport, Maintenance, Refunds and Other. Business time defaults to Asia/Kolkata. Change it via `PATCH /api/v1/business` with `{"timezone":"Asia/Kolkata"}`.
+
+**Example draft review after a voice edit**
+
+```json
+{
+  "success": true,
+  "message": "Transaction draft updated",
+  "data": {
+    "draft": {
+      "id": "77777777-7777-4777-8777-777777777777",
+      "businessId": "11111111-1111-4111-8111-111111111111",
+      "name": "Diesel",
+      "type": "EXPENSE",
+      "amount": "550.00",
+      "category": "Fuel",
+      "description": null,
+      "transactionDate": "2026-12-30",
+      "status": "PENDING",
+      "revisionCount": 1,
+      "version": 1,
+      "transactionId": null,
+      "createdAt": "2026-12-30T09:00:00.000Z",
+      "updatedAt": "2026-12-30T09:01:00.000Z"
+    },
+    "missingFields": [],
+    "canApprove": true,
+    "canVoiceUpdate": true,
+    "remainingRevisions": 2
+  }
+}
+```
+
+Confirmed records have their own ID, version starting at 0 and timestamps. They omit `status`, `revisionCount` and `transactionId`. An incomplete draft returns 422 on approval. Missing values are null and listed in `missingFields`.
+
+**Example summary after approving both entries**
+
+```json
+{
+  "success": true,
+  "message": "Transaction summary retrieved",
+  "data": {
+    "totalIncome": "900.00",
+    "totalExpenses": "550.00",
+    "netCashFlow": "350.00"
+  }
+}
+```
+

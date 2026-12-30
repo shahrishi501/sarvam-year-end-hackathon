@@ -7,6 +7,20 @@ import {
 export const updateBusinessSchema = businessFieldsSchema
   .partial()
   .extend({
+    timezone: z
+      .string()
+      .trim()
+      .min(1)
+      .max(100)
+      .refine((timeZone) => {
+        try {
+          new Intl.DateTimeFormat("en", { timeZone });
+          return true;
+        } catch {
+          return false;
+        }
+      }, "Invalid timezone")
+      .optional(),
     description: businessFieldsSchema.shape.description.nullable(),
     pincode: businessFieldsSchema.shape.pincode.nullable(),
     estimatedSkus: businessFieldsSchema.shape.estimatedSkus.nullable(),

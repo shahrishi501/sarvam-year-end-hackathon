@@ -8,6 +8,7 @@ import { requireBusiness } from "../../middleware/require-business.middleware.js
 import {
   approveDraftValidation,
   createDraftValidation,
+  deleteProductValidation,
   discardDraftValidation,
   updateDraftValidation,
 } from "./catalog.schema.js";
@@ -67,5 +68,7 @@ router.get(
   requireBusiness,
   asyncWrapper(catalogController.listProducts),
 );
+
+router.delete("/products/:productId", requireAuth, validate(deleteProductValidation), requireBusiness, asyncWrapper(catalogController.deleteProduct));
 
 export default router;

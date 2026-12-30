@@ -4,6 +4,10 @@ export const createDraftSchema = z.strictObject({
   transcript: z.string().trim().min(1),
 });
 
+export const deleteProductSchema = z.strictObject({
+  productId: z.string().uuid(),
+});
+
 export const approveDraftSchema = z.strictObject({
   draftId: z.string().uuid(),
 });
@@ -64,3 +68,5 @@ export const updateDraftValidation = {
   params: approveDraftSchema,
   body: createDraftSchema,
 };
+
+export const deleteProductValidation = { params: deleteProductSchema };

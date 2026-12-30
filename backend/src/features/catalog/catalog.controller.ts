@@ -106,4 +106,19 @@ export class CatalogController {
     const products = await this.catalogService.listProducts(req.business.id);
     sendSuccess(res, 200, "Products retrieved successfully", products);
   };
+
+  deleteProduct = async (req: Request, res: Response): Promise<void> => {
+    if (!req.user) throw createHttpError(401, "Unauthorized");
+    if (!req.business || req.business.ownerId !== req.user.id) {
+      throw createHttpError(403, "Business access denied");
+    }
+    const { productId } = res.locals.validated.params;
+
+    if (!productId) throw createHttpError(400, "Product ID is required");
+
+    const product = await this.catalogService.deleteProduct(productId, req.business.id);
+
+    sendSuccess(res, 200, "Product deleted successfully", product);
+  }
+
 }
